@@ -1,0 +1,39 @@
+services:
+  profile:
+    build: .
+    image: primordial-profile:local
+    restart: unless-stopped
+    environment:
+      APP_ORIGIN: ${APP_ORIGIN:?Configure a URL HTTPS do seu domínio no .env}
+      TRUST_PROXY: 1
+    volumes:
+      - profile-data:/app/data
+    expose:
+      - "3000"
+  admin:
+    profiles: ["tools"]
+    image: primordial-profile:local
+    environment:
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    volumes:
+      - profile-data:/app/data
+    command: ["node", "server/create-admin.js"]
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?Configure seu domínio no .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - profile
+volumes:
+  profile-data:
+  caddy-data:
+  caddy-config:

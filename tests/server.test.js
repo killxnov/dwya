@@ -1,0 +1,89 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { profileSchema, initialProfile } from '../server/schema.js';
+
+const origin='http://localhost:3197';
+const password=randomBytes(24).toString('base64url');
+let directory,server,output='',cookie,csrf;
+async function request(route,options={}) {
+  return fetch(origin+route,{...options,headers:{Origin:origin,...(options.body instanceof FormData?{}:{'Content-Type':'application/json'}),...options.headers}});
+}
+const headers=()=>({'Cookie':cookie,'x-csrf-token':csrf});
+before(async()=>{
+ directory=await mkdtemp(path.join(tmpdir(),'primordial-test-'));
+ const env={...process.env,DATA_DIR:directory,PORT:'3197',ADMIN_EMAIL:'owner@example.com',ADMIN_PASSWORD:password,APP_ORIGIN:origin,NODE_ENV:'test'};
+ const setup=spawnSync(process.execPath,['server/create-admin.js'],{env,encoding:'utf8',windowsHide:true});
+ assert.equal(setup.status,0,setup.stderr);
+ server=spawn(process.execPath,['server/index.js'],{env,stdio:['ignore','pipe','pipe'],windowsHide:true});
+ server.stdout.on('data',d=>output+=d);server.stderr.on('data',d=>output+=d);
+ for(let i=0;i<100;i++){try{if((await fetch(origin+'/api/profile')).ok)return;}catch{}await new Promise(r=>setTimeout(r,100));}
+ throw new Error(`Servidor não iniciou: ${output}`);
+});
+after(async()=>{if(server&&server.exitCode===null){const stopped=once(server,'exit');server.kill();await stopped;}if(directory)await rm(directory,{recursive:true,force:true});});
+
+test('public profile loads from SQLite and has security headers',async()=>{
+ const res=await request('/api/profile');assert.equal(res.status,200);const {profile}=await res.json();assert.equal(profile.name,initialProfile.name);assert.equal(res.headers.get('x-content-type-options'),'nosniff');assert.match(res.headers.get('cache-control'),/no-store/);
+});
+test('private reads and writes require authentication',async()=>{
+ assert.equal((await request('/api/admin/profile')).status,401);
+ assert.equal((await request('/api/admin/profile',{method:'PUT',body:JSON.stringify(initialProfile)})).status,401);
+ assert.equal((await request('/api/admin/publish',{method:'POST'})).status,401);
+ assert.equal((await request('/api/admin/upload',{method:'POST'})).status,401);
+});
+test('login rejects foreign origins and invalid credentials',async()=>{
+ const body=JSON.stringify({email:'owner@example.com',password});
+ assert.equal((await request('/api/login',{method:'POST',body,headers:{Origin:'https://malicious.example'}})).status,403);
+ assert.equal((await request('/api/login',{method:'POST',body:JSON.stringify({email:'owner@example.com',password:'wrong-password'})})).status,401);
+});
+test('owner login issues an HttpOnly SameSite session and CSRF token',async()=>{
+ const res=await request('/api/login',{method:'POST',body:JSON.stringify({email:'owner@example.com',password})});
+ assert.equal(res.status,200);const set=res.headers.get('set-cookie');assert.match(set,/HttpOnly/i);assert.match(set,/SameSite=Strict/i);cookie=set.split(';')[0];csrf=(await res.json()).csrf;assert.equal(csrf.length,64);
+ assert.equal((await request('/api/me',{headers:headers()})).status,200);
+});
+test('authenticated writes still require CSRF and same origin',async()=>{
+ assert.equal((await request('/api/admin/publish',{method:'POST',headers:{Cookie:cookie}})).status,403);
+ assert.equal((await request('/api/admin/publish',{method:'POST',headers:{...headers(),Origin:'https://malicious.example'}})).status,403);
+});
+test('draft is persisted and remains separate from the published profile',async()=>{
+ const profile=structuredClone(initialProfile);profile.name='Rascunho privado';profile.links.reverse();profile.links[0].visible=false;
+ assert.equal((await request('/api/admin/profile',{method:'PUT',headers:headers(),body:JSON.stringify(profile)})).status,200);
+ const draft=await (await request('/api/admin/profile',{headers:headers()})).json();assert.equal(draft.profile.name,'Rascunho privado');assert.equal(draft.profile.links[0].visible,false);assert.equal(draft.profile.links[0].id,profile.links[0].id);
+ assert.equal((await (await request('/api/profile')).json()).profile.name,initialProfile.name);
+});
+test('server rejects script links, invalid paths and out of range effects',async()=>{
+ for(const mutate of [p=>p.links[0].url='javascript:alert(1)',p=>p.avatar='/uploads/../../.env',p=>p.appearance.intensity=10000]){
+  const profile=structuredClone(initialProfile);mutate(profile);assert.equal((await request('/api/admin/profile',{method:'PUT',headers:headers(),body:JSON.stringify(profile)})).status,400);
+ }
+ assert.equal(profileSchema.safeParse(initialProfile).success,true);
+});
+test('uploads reject SVG and disguised image content',async()=>{
+ for(const type of ['image/svg+xml','image/png']){const body=new FormData();body.append('image',new Blob(['<svg><script>alert(1)</script></svg>'],{type}),'icon.png');assert.equal((await request('/api/admin/upload',{method:'POST',headers:headers(),body})).status,400);}
+});
+test('uploads produce a real, persistent optimized WebP',async()=>{
+ const body=new FormData();body.append('image',new Blob([await readFile('public/images/avatar.webp')],{type:'image/webp'}),'avatar.webp');
+ const res=await request('/api/admin/upload?kind=avatar',{method:'POST',headers:headers(),body});assert.equal(res.status,200);const {url}=await res.json();assert.match(url,/^\/uploads\/[\da-f-]+\.webp$/);
+ const image=await fetch(origin+url);assert.equal(image.status,200);assert.match(image.headers.get('content-type'),/image\/webp/);assert.ok((await readFile(path.join(directory,url))).length>100);
+});
+test('publishing makes the saved draft public and updates metadata',async()=>{
+ const profile=structuredClone(initialProfile);profile.name='Perfil publicado';profile.seo.title='Título atualizado';profile.links[0].visible=false;
+ await request('/api/admin/profile',{method:'PUT',headers:headers(),body:JSON.stringify(profile)});
+ assert.equal((await request('/api/admin/publish',{method:'POST',headers:headers()})).status,200);
+ const published=(await (await request('/api/profile')).json()).profile;
+ assert.equal(published.name,'Perfil publicado');assert.equal(published.links.length,profile.links.length-1);assert.ok(published.links.every(l=>l.visible));
+ const html=await (await fetch(origin)).text();assert.match(html,/<title>Título atualizado<\/title>/);assert.match(html,/property="og:image"/);
+});
+test('logout revokes the stored session immediately',async()=>{
+ assert.equal((await request('/api/logout',{method:'POST',headers:headers()})).status,200);
+ assert.equal((await request('/api/admin/profile',{headers:headers()})).status,401);
+});
+test('failed login attempts are rate limited',async()=>{
+ let response;
+ for(let i=0;i<11;i++) response=await request('/api/login',{method:'POST',body:JSON.stringify({email:'blocked@example.com',password:'invalid-password'})});
+ assert.equal(response.status,429);
+});

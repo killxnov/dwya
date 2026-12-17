@@ -1,0 +1,23 @@
+import { z } from 'zod';
+
+export const icons = ['instagram', 'github', 'linkedin', 'youtube', 'twitter', 'mail', 'globe', 'figma', 'music', 'dribbble', 'link', 'coffee', 'twitch', 'discord', 'spotify', 'applemusic'];
+const text = (max) => z.string().trim().max(max);
+const image = z.string().max(200).refine(v => v === '' || /^\/(uploads\/[a-f0-9-]+\.webp|images\/[a-z-]+\.(webp|svg))$/.test(v), 'Selecione uma imagem enviada ao servidor.');
+const color = z.string().regex(/^#[\da-fA-F]{6}$/, 'Cor inválida.');
+const number = (min, max) => z.number().min(min).max(max);
+export const profileSchema = z.object({
+  name: text(60).min(1), username: text(40).regex(/^[a-zA-Z0-9_.-]+$/), bio: text(240), role: text(80), location: text(80), available: z.boolean(), availability: text(60), avatar: image,
+  links: z.array(z.object({ id: z.string().uuid(), title: text(60).min(1), subtitle: text(100), url: z.string().max(2048).refine(v => { try { return ['https:', 'http:', 'mailto:'].includes(new URL(v).protocol); } catch { return false; } }, 'Use um endereço http, https ou mailto válido.'), icon: z.enum(icons), customIcon: image, visible: z.boolean(), featured: z.boolean() })).max(30),
+  appearance: z.object({ defaultTheme: z.enum(['dark', 'light']), background: color, lightBackground: color, accent: color, banner: image, bannerDesktop: number(0, 100), bannerMobile: number(0, 100), gradient: number(0, 100), glass: number(8, 90), blur: number(0, 40), effect: z.enum(['none', 'rain', 'snow', 'orbs']), intensity: number(1, 100), speed: number(1, 100), size: number(1, 100), opacity: number(1, 100) }),
+  seo: z.object({ title: text(100).min(1), description: text(200), image }),
+}).strict();
+
+export const initialProfile = {
+  name: 'Alex Morgan', username: 'alexmorgan', role: 'Designer & desenvolvedor', location: 'São Paulo, Brasil', bio: 'Transformando ideias em experiências digitais.\nDesign, código e um pouco de curiosidade.', available: true, availability: 'Disponível para novos projetos', avatar: '/images/avatar.webp',
+  links: [
+    { id: 'e39cb12d-43d9-4ca9-b4d0-e7ae4561f001', title: 'Meu portfólio', subtitle: 'Ideias que viram experiências.', url: 'https://www.behance.net/', icon: 'globe', customIcon: '', visible: true, featured: true },
+    ...[['Instagram', 'Fragmentos do meu dia', 'https://www.instagram.com/', 'instagram'], ['GitHub', 'Ideias em código', 'https://github.com/', 'github'], ['LinkedIn', 'Vamos nos conectar', 'https://www.linkedin.com/', 'linkedin'], ['Dribbble', 'Explorações visuais', 'https://dribbble.com/', 'dribbble'], ['YouTube', 'Processo, ideias e criação', 'https://www.youtube.com/', 'youtube'], ['Vamos conversar', 'Uma boa ideia começa com um oi', 'mailto:hello@example.com', 'mail']].map((l, i) => ({ id: `e39cb12d-43d9-4ca9-b4d0-e7ae4561f00${i + 2}`, title: l[0], subtitle: l[1], url: l[2], icon: l[3], customIcon: '', visible: true, featured: false }))
+  ],
+  appearance: { defaultTheme: 'dark', background: '#000000', lightBackground: '#f2f2f2', accent: '#ffffff', banner: '/images/mountains.webp', bannerDesktop: 48, bannerMobile: 48, gradient: 85, glass: 36, blur: 18, effect: 'orbs', intensity: 18, speed: 20, size: 32, opacity: 12 },
+  seo: { title: 'Alex Morgan — Design, código e conexões', description: 'Designer e desenvolvedor. Conheça meu trabalho, acompanhe minhas ideias e vamos criar algo juntos.', image: '/images/mountains.webp' }
+};
