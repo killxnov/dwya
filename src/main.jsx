@@ -10,6 +10,29 @@ const Login=lazy(()=>import('./Login'));
 const Logout=lazy(()=>import('./Logout'));
 const Signup=lazy(()=>import('./Signup'));
 
+function Home(){
+ const [signedIn,setSignedIn]=useState(false);
+ useEffect(()=>{
+  let controller;
+  function checkSession(){
+   controller?.abort();
+   const current=new AbortController();
+   controller=current;
+   fetch('/api/me',{cache:'no-store',signal:current.signal})
+    .then(response=>{if(!current.signal.aborted)setSignedIn(response.ok);})
+    .catch(()=>{if(!current.signal.aborted)setSignedIn(false);});
+  }
+  const restore=event=>{if(event.persisted)checkSession();};
+  checkSession();
+  window.addEventListener('pageshow',restore);
+  return ()=>{controller.abort();window.removeEventListener('pageshow',restore);};
+ },[]);
+ return <main className="dwya-home">
+  <a className="dwya-home-account" href={signedIn?'/perfil':'/login'}>{signedIn?'Perfil':'Login'}</a>
+  <h1>dwya</h1>
+ </main>;
+}
+
 function App(){
  const [profile,setProfile]=useState(null),[error,setError]=useState('');
  const route=location.pathname.replace(/\/+$/, '') || '/';
@@ -26,7 +49,7 @@ function App(){
    .catch(e=>{if(active)setError(e.message);});
   return ()=>{active=false;};
  },[page,preview,route]);
- if(route==='/')return <main className="dwya-home"><h1>dwya</h1></main>;
+ if(route==='/')return <Home/>;
  if(page){const PrivatePage=page;return <Suspense fallback={<div className="loading-screen"><span className="loader"/>Abrindo seu espaço…</div>}><PrivatePage/></Suspense>;}
  if(error)return <div className="loading-screen"><h1>Não foi possível abrir o perfil</h1><p>{error}</p><button className="primary-button" onClick={()=>location.reload()}>Tentar novamente</button>{preview&&<a href="/perfil">Voltar às configurações</a>}</div>;
  if(!profile)return <div className="loading-screen"><span className="loader"/>Preparando boas conexões…</div>;
