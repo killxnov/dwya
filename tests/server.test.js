@@ -41,11 +41,26 @@ test('login rejects foreign origins and invalid credentials',async()=>{
  assert.equal((await request('/api/login',{method:'POST',body,headers:{Origin:'https://malicious.example'}})).status,403);
  assert.equal((await request('/api/login',{method:'POST',body:JSON.stringify({email:'owner@example.com',password:'wrong-password'})})).status,401);
 });
-test('owner login issues an HttpOnly SameSite session and CSRF token',async()=>{
+test('owner login issues an HttpOnly SameSite session; CSRF comes from the authenticated endpoint',async()=>{
  const res=await request('/api/login',{method:'POST',body:JSON.stringify({email:'owner@example.com',password})});
- assert.equal(res.status,200);const set=res.headers.get('set-cookie');assert.match(set,/HttpOnly/i);assert.match(set,/SameSite=Strict/i);cookie=set.split(';')[0];csrf=(await res.json()).csrf;assert.equal(csrf.length,64);
- assert.equal((await request('/api/me',{headers:headers()})).status,200);
+ assert.equal(res.status,200);const set=res.headers.get('set-cookie');assert.match(set,/HttpOnly/i);assert.match(set,/SameSite=Strict/i);cookie=set.split(';')[0];assert.deepEqual(await res.json(),{ok:true});
+ const session=await request('/api/me',{headers:{Cookie:cookie}});assert.equal(session.status,200);csrf=(await session.json()).csrf;assert.equal(csrf.length,64);
 });
+test('auth addresses are private UI routes and opening logout keeps the session active',async()=>{
+ for(const address of ['/login','/signin','/logout']){
+  const response=await request(address,{headers:headers()});
+  assert.equal(response.status,200);
+  assert.match(response.headers.get('x-robots-tag'),/noindex/);
+  assert.match(response.headers.get('cache-control'),/no-store/);
+ }
+ assert.equal((await request('/api/me',{headers:headers()})).status,200);
+ assert.equal((await request('/api/logout',{headers:headers()})).status,404);
+ assert.equal((await request('/api/me',{headers:headers()})).status,200);
+ for(const username of ['login','signin','logout']){
+  assert.equal(profileSchema.safeParse({...initialProfile,username}).success,false);
+ }
+});
+
 test('authenticated writes still require CSRF and same origin',async()=>{
  assert.equal((await request('/api/admin/publish',{method:'POST',headers:{Cookie:cookie}})).status,403);
  assert.equal((await request('/api/admin/publish',{method:'POST',headers:{...headers(),Origin:'https://malicious.example'}})).status,403);

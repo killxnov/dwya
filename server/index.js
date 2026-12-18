@@ -8,12 +8,13 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db, dataDir, readProfile } from './db.js';
-import { digest, hashPassword, verifyPassword } from './auth.js';
+import { configuredOrigin, digest, hashPassword, loginCredentials, matchesCsrfToken, sessionCookieAttributes, verifyPassword } from './auth.js';
 import { profileSchema } from './schema.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const production = process.argv.includes('--production') || process.env.NODE_ENV === 'production';
-if (production && (!process.env.APP_ORIGIN || !process.env.APP_ORIGIN.startsWith('https://'))) throw new Error('Configure APP_ORIGIN com seu domínio HTTPS para produção.');
+const appOrigin = configuredOrigin(process.env.APP_ORIGIN, production);
+if ((production || process.env.APP_ORIGIN) && !appOrigin) throw new Error('Configure APP_ORIGIN com seu domínio HTTPS para produção.');
 const app = express();
 app.disable('x-powered-by');
 if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY));
@@ -21,33 +22,35 @@ app.use(helmet({ contentSecurityPolicy: production ? { directives: { defaultSrc:
 app.use('/api', (_req,res,next) => { res.set('Cache-Control','no-store'); next(); });
 app.use(express.json({ limit: '120kb' }));
 const cookieName = production ? '__Host-profile' : 'profile_session';
-const cookieOptions = { httpOnly: true, secure: production, sameSite: 'strict', path: '/', maxAge: 12 * 3600000 };
+const cookieAttributes = sessionCookieAttributes(production);
+const cookieOptions = { ...cookieAttributes, maxAge: 12 * 3600000 };
 const dummyHash = await hashPassword(randomBytes(32).toString('hex'));
 function session(req) { const cookies = Object.fromEntries((req.headers.cookie || '').split(';').map(c => c.trim().split('='))); const token = cookies[cookieName]; if (!token) return null; return db.prepare('SELECT * FROM sessions WHERE token=? AND expires>?').get(digest(token), Date.now()); }
 function auth(req,res,next) { req.session = session(req); if (!req.session) return res.status(401).json({ error: 'Entre com sua conta para continuar.' }); next(); }
-function sameOrigin(req,res,next) { const expected = process.env.APP_ORIGIN || `${req.protocol}://${req.get('host')}`; if (req.get('origin') !== expected) return res.status(403).json({ error: 'Origem da solicitação não permitida.' }); next(); }
-function csrf(req,res,next) { if (req.get('x-csrf-token') !== req.session.csrf) return res.status(403).json({ error: 'Sessão de segurança inválida. Entre novamente.' }); next(); }
+function sameOrigin(req,res,next) { const expected = appOrigin || `${req.protocol}://${req.get('host')}`; if (req.get('origin') !== expected) return res.status(403).json({ error: 'Origem da solicitação não permitida.' }); next(); }
+function csrf(req,res,next) { if (!matchesCsrfToken(req.session.csrf, req.get('x-csrf-token'))) return res.status(403).json({ error: 'Sessão de segurança inválida. Entre novamente.' }); next(); }
 if(process.env.SUPABASE_URL){const {default:cloud}=await import('./cloud.js');app.use('/api',(req,res,next)=>{req.url='/api'+req.url;return cloud(req,res,next);});app.get('/media/:owner/:file',(req,res)=>res.redirect(302,process.env.SUPABASE_URL+'/storage/v1/object/public/profile-images/'+encodeURIComponent(req.params.owner)+'/'+encodeURIComponent(req.params.file)));}
 app.get('/api/profile', (_req,res) => { const result=readProfile(); result.profile.links=result.profile.links.filter(link=>link.visible); res.json(result); });
 app.get('/api/profiles/:username', (req,res) => {const result=readProfile();if(result.profile.username.toLowerCase()!==req.params.username.toLowerCase())return res.status(404).json({error:'Perfil não encontrado.'});result.profile.links=result.profile.links.filter(l=>l.visible);res.json(result);});
 app.post('/api/login', rateLimit({ windowMs: 15 * 60000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Muitas tentativas. Aguarde 15 minutos.' } }), sameOrigin, async (req,res) => {
-  const { email, password } = req.body || {};
-  if (typeof email !== 'string' || typeof password !== 'string' || email.length > 254 || password.length > 256) return res.status(400).json({ error: 'Informe e-mail e senha válidos.' });
-  const key = digest(email.trim().toLowerCase());
+  const credentials = loginCredentials(req.body);
+  if (!credentials) return res.status(400).json({ error: 'Informe e-mail e senha válidos.' });
+  const { email, password } = credentials;
+  const key = digest(email);
   db.prepare('DELETE FROM login_attempts WHERE expires<?').run(Date.now());
   const attempts = db.prepare('SELECT attempts FROM login_attempts WHERE key=?').get(key);
   if (attempts?.attempts >= 10) return res.status(429).json({ error: 'Muitas tentativas. Aguarde 15 minutos.' });
-  const admin = db.prepare('SELECT * FROM admins WHERE email=?').get(email.trim().toLowerCase());
+  const admin = db.prepare('SELECT * FROM admins WHERE email=?').get(email);
   const valid = await verifyPassword(password, admin?.password || dummyHash);
   if (!admin || !valid) { db.prepare('INSERT INTO login_attempts VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET attempts=attempts+1').run(key, Date.now()+15*60000); return res.status(401).json({ error: 'E-mail ou senha incorretos.' }); }
   db.prepare('DELETE FROM login_attempts WHERE key=?').run(key);
   const token = randomBytes(32).toString('hex'); const csrfToken = randomBytes(32).toString('hex');
   db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now());
   db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(digest(token), csrfToken, Date.now()+cookieOptions.maxAge);
-  res.cookie(cookieName,token,cookieOptions).json({ csrf: csrfToken });
+  res.cookie(cookieName,token,cookieOptions).json({ ok:true });
 });
 app.get('/api/me', auth, (req,res) => res.json({ csrf: req.session.csrf }));
-app.post('/api/logout', auth, sameOrigin, csrf, (req,res) => { db.prepare('DELETE FROM sessions WHERE token=?').run(req.session.token); res.clearCookie(cookieName,cookieOptions).json({ ok:true }); });
+app.post('/api/logout', auth, sameOrigin, csrf, (req,res) => { db.prepare('DELETE FROM sessions WHERE token=?').run(req.session.token); res.clearCookie(cookieName,cookieAttributes).json({ ok:true }); });
 app.get('/api/admin/profile', auth, (_req,res) => res.json(readProfile(true)));
 app.put('/api/admin/profile', auth, sameOrigin, csrf, (req,res) => {
   const parsed = profileSchema.safeParse(req.body);
@@ -71,8 +74,14 @@ app.post('/api/admin/upload', auth, sameOrigin, csrf, upload.single('image'), as
 });
 app.use('/uploads', express.static(path.join(dataDir,'uploads'), { maxAge:'1y', immutable:true, dotfiles:'deny', index:false }));
 app.use('/api', (_req,res) => res.status(404).json({error:'Rota não encontrada.'}));
+const authPages = ['/login', '/signin', '/logout'];
 const escape = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function metadata(html, req) {
+  const route=req.path.toLowerCase().replace(/\/+$/, '');
+  if(authPages.includes(route)){
+    const title=route==='/logout'?'Sair da conta | dwya':'Entrar | dwya';
+    return html.replace('<!--site-meta-->','<meta name="robots" content="noindex,nofollow">').replace(/<title>.*?<\/title>/,`<title>${title}</title>`);
+  }
   if(req.path==='/')return html.replace('<!--site-meta-->','<meta name="description" content="dwya">').replace(/<title>.*?<\/title>/,'<title>dwya</title>');
   const {profile} = readProfile(); const seo = profile.seo;
   const origin = process.env.APP_ORIGIN;
@@ -80,13 +89,17 @@ function metadata(html, req) {
   const meta = `<meta name="description" content="${escape(seo.description)}"><meta property="og:title" content="${escape(seo.title)}"><meta property="og:description" content="${escape(seo.description)}"><meta property="og:type" content="profile"><meta name="twitter:card" content="summary_large_image">${origin ? `<link rel="canonical" href="${escape(profileUrl)}"><meta property="og:url" content="${escape(profileUrl)}">` : ''}${origin && seo.image ? `<meta property="og:image" content="${escape(origin + seo.image)}">` : ''}${req.path.startsWith('/admin') ? '<meta name="robots" content="noindex,nofollow">' : ''}`;
   return html.replace('<!--site-meta-->',meta).replace(/<title>.*?<\/title>/,`<title>${escape(seo.title)}</title>`);
 }
+app.use((req,res,next)=>{
+  if(authPages.includes(req.path.toLowerCase().replace(/\/+$/, '')))res.set({'X-Robots-Tag':'noindex, nofollow','Cache-Control':'no-store'});
+  next();
+});
 if (production) {
   app.use(express.static(path.join(root,'dist'),{index:false,maxAge:'1h'}));
-  app.get(['/', '/admin', '/admin/preview', '/:username'],async(req,res)=>res.type('html').send(metadata(await readFile(path.join(root,'dist/index.html'),'utf8'),req)));
+  app.get(['/', '/admin', '/admin/preview', ...authPages, '/:username'],async(req,res)=>res.type('html').send(metadata(await readFile(path.join(root,'dist/index.html'),'utf8'),req)));
 } else {
   const {createServer} = await import('vite'); const vite = await createServer({server:{middlewareMode:true,hmr:{port:Number(process.env.PORT||3000)+21678}},appType:'custom'});
   app.use(vite.middlewares);
-  app.get(['/', '/admin', '/admin/preview', '/:username'],async(req,res)=> { const html = await vite.transformIndexHtml(req.originalUrl,await readFile(path.join(root,'index.html'),'utf8')); res.type('html').send(metadata(html,req)); });
+  app.get(['/', '/admin', '/admin/preview', ...authPages, '/:username'],async(req,res)=> { const html = await vite.transformIndexHtml(req.originalUrl,await readFile(path.join(root,'index.html'),'utf8')); res.type('html').send(metadata(html,req)); });
 }
 app.use((_req,res)=>res.status(404).type('text').send('Página não encontrada.'));
 app.use((err,_req,res,_next)=>{ console.error(err.message); res.status(err instanceof multer.MulterError ? 400 : err.status || 500).json({error: err instanceof multer.MulterError ? 'Arquivo inválido ou maior que 8 MB.' : 'Não foi possível concluir a solicitação.'}); });

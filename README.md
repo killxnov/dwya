@@ -5,11 +5,15 @@ A produção usa **Vercel Functions + Supabase Auth, Postgres e Storage**. SQLit
 - `/`: página escura com entrada animada de dwya.
 - `/:username`: perfil público independente, com metadados de compartilhamento renderizados no servidor.
 - `/admin`: login e painel do perfil pertencente à conta autenticada.
+- `/login` e `/signin`: formulário de entrada; após a autenticação, abrem `/admin`.
+- `/logout`: tela de confirmação; só encerra a sessão via `POST /api/logout` com proteção CSRF.
 - `/api/*`: API Node na Vercel; não depende de um processo Express permanente ou disco local.
 
 ## Produção
 
-Configure na Vercel: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` e `APP_ORIGIN` (origem HTTPS exata). A chave publicável não é um segredo. Nenhuma service-role é enviada ao navegador ou necessária no runtime. O arquivo `vercel.json` configura funções, rotas, imagens e metadados.
+Configure na Vercel: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SESSION_COOKIE_KEY` e `APP_ORIGIN` (origem HTTPS exata). A chave publicável não é um segredo. Nenhuma service-role é enviada ao navegador ou necessária no runtime. O arquivo `vercel.json` configura funções, rotas, imagens e metadados.
+
+`SESSION_COOKIE_KEY` deve conter 32 bytes aleatórios em base64url e ficar somente no backend (nunca `VITE_*`). Gere um valor independente por ambiente com `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"` e salve-o como segredo nesse ambiente. Cookies antigos exigem novo login; trocar a chave invalida as sessões anteriores. As sessões Supabase são assinadas (JWS HS256) e cifradas (JWE AES-256-GCM), com chaves derivadas separadamente. O React não recebe credenciais de sessão; `/api/me` só fornece o nonce CSRF necessário para operações de escrita. O modo SQLite mantém IDs opacos e revogação no servidor.
 
 A migração em `supabase/migrations/` cria perfis públicos, rascunhos privados, publicação transacional e políticas RLS por proprietário. Somente o próprio usuário consegue ler/alterar seu rascunho. Cada username é único; nomes de rotas do sistema são reservados. A publicação troca o endereço se o username mudar. O endereço anterior deixa de existir.
 
