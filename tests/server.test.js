@@ -103,12 +103,14 @@ test('uploads produce a real, persistent optimized WebP',async()=>{
  const image=await fetch(origin+url);assert.equal(image.status,200);assert.match(image.headers.get('content-type'),/image\/webp/);assert.ok((await readFile(path.join(directory,url))).length>100);
 });
 test('publishing makes the saved draft public and updates metadata',async()=>{
- const profile=structuredClone(initialProfile);profile.name='Perfil publicado';profile.seo.title='Título atualizado';profile.links[0].visible=false;
+ const profile=structuredClone(initialProfile);profile.name='Ana $& Lia';profile.seo.title='Título atualizado';profile.links[0].visible=false;
  await request('/api/profile-settings',{method:'PUT',headers:headers(),body:JSON.stringify(profile)});
+ const beforePublish=await (await fetch(origin+'/'+profile.username)).text();
+ assert.match(beforePublish,/<title>Alex Morgan<\/title>/);
  assert.equal((await request('/api/profile-settings/publish',{method:'POST',headers:headers()})).status,200);
  const published=(await (await request('/api/profile')).json()).profile;
- assert.equal(published.name,'Perfil publicado');assert.equal(published.links.length,profile.links.length-1);assert.ok(published.links.every(l=>l.visible));
- const html=await (await fetch(origin+'/'+profile.username)).text();assert.match(html,/<title>Título atualizado<\/title>/);assert.match(html,/property="og:image"/);
+ assert.equal(published.name,'Ana $& Lia');assert.equal(published.links.length,profile.links.length-1);assert.ok(published.links.every(l=>l.visible));
+ const html=await (await fetch(origin+'/'+profile.username)).text();assert.match(html,/<title>Ana \$&amp; Lia<\/title>/);assert.match(html,/property="og:title" content="Título atualizado"/);assert.match(html,/property="og:image"/);
 });
 test('logout revokes the stored session immediately',async()=>{
  assert.equal((await request('/api/logout',{method:'POST',headers:headers()})).status,200);

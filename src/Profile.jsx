@@ -10,7 +10,7 @@ export default function Profile({profile,preview=false}) {
   const shareRef=useFocusTrap(sharing,'.share-button');
   const a=profile.appearance;
   const activeTheme=preview?a.defaultTheme:theme;
-  useEffect(()=>{if(!preview) {document.documentElement.dataset.theme=activeTheme;document.title=profile.seo.title;}},[activeTheme,profile.seo.title,preview]);
+  useEffect(()=>{if(!preview) {document.documentElement.dataset.theme=activeTheme;document.title=profile.name;}},[activeTheme,profile.name,preview]);
   useEffect(()=>{ if(!sharing)return;const close=e=>{if(e.key==='Escape')setSharing(false);};addEventListener('keydown',close);return()=>removeEventListener('keydown',close); },[sharing]);
   function toggle(){const next=theme==='dark'?'light':'dark';setTheme(next);try{localStorage.setItem('primordial-theme',next);}catch{}}
   const url=()=>`${location.origin}/${encodeURIComponent(profile.username)}`;

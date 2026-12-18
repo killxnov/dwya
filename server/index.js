@@ -88,10 +88,11 @@ function metadata(html, req) {
   }
   if(req.path==='/')return html.replace('<!--site-meta-->','<meta name="description" content="dwya">').replace(/<title>.*?<\/title>/,'<title>dwya</title>');
   const {profile} = readProfile(); const seo = profile.seo;
+  const tabTitle = route === '/'+encodeURIComponent(profile.username.toLowerCase()) ? profile.name : seo.title;
   const origin = process.env.APP_ORIGIN;
   const profileUrl=origin?origin+'/'+encodeURIComponent(profile.username):'';
   const meta = `<meta name="description" content="${escape(seo.description)}"><meta property="og:title" content="${escape(seo.title)}"><meta property="og:description" content="${escape(seo.description)}"><meta property="og:type" content="profile"><meta name="twitter:card" content="summary_large_image">${origin ? `<link rel="canonical" href="${escape(profileUrl)}"><meta property="og:url" content="${escape(profileUrl)}">` : ''}${origin && seo.image ? `<meta property="og:image" content="${escape(origin + seo.image)}">` : ''}${req.path.startsWith('/admin') ? '<meta name="robots" content="noindex,nofollow">' : ''}`;
-  return html.replace('<!--site-meta-->',meta).replace(/<title>.*?<\/title>/,`<title>${escape(seo.title)}</title>`);
+  return html.replace('<!--site-meta-->',meta).replace(/<title>.*?<\/title>/,()=>`<title>${escape(tabTitle)}</title>`);
 }
 app.use((req,res,next)=>{
   if(privatePages.includes(req.path.toLowerCase().replace(/\/+$/, '')))res.set({'X-Robots-Tag':'noindex, nofollow','Cache-Control':'no-store'});
