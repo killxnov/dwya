@@ -35,6 +35,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/signup",
+      "destination": "/index.html"
+    },
+    {
       "source": "/:username",
       "destination": "/api/page?username=:username"
     }
@@ -86,6 +90,15 @@
     },
     {
       "source": "/logout",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/signup",
       "headers": [
         {
           "key": "X-Robots-Tag",

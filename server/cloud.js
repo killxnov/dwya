@@ -2,9 +2,10 @@ import express from 'express';
 import helmet from 'helmet';
 import multer from 'multer';
 import sharp from 'sharp';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
-import { profileSchema } from './schema.js';
+import { profileSchema, usernameSchema } from './schema.js';
+import { accountDraft, parseConfirmation, parseSignup } from './accounts.js';
 import { authServiceStatus, configuredOrigin, loginCredentials, matchesCsrfToken, sessionCookieAttributes } from './auth.js';
 
 import { createSessionCodec } from './session-envelope.js';
@@ -17,7 +18,11 @@ const codec=createSessionCodec(process.env.SESSION_COOKIE_KEY);
 const kinds=['access','refresh'];
 const cookieAttributes=sessionCookieAttributes(secure);
 const appOrigin=configuredOrigin(process.env.APP_ORIGIN,secure);
-const client=()=>createClient(process.env.SUPABASE_URL,process.env.SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+const clientOptions={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
+const client=()=>createClient(process.env.SUPABASE_URL,process.env.SUPABASE_PUBLISHABLE_KEY,clientOptions);
+const serviceKey=process.env.SUPABASE_SECRET_KEY;
+const service=()=>createClient(process.env.SUPABASE_URL,serviceKey,clientOptions);
+const registrationEnabled=Boolean(process.env.ENABLE_PUBLIC_SIGNUP==='true'&&serviceKey&&codec&&appOrigin);
 app.disable('x-powered-by');
 app.use(helmet({contentSecurityPolicy:false}));
 app.use((_req,res,next)=>{res.set('Cache-Control','no-store');next();});
@@ -45,7 +50,7 @@ async function auth(req,res,next){
  const verified=await supabase.auth.getUser();
  const verifyStatus=authServiceStatus(verified.error);
  if(verifyStatus)return serviceError(res,verifyStatus);
- if(verified.error||verified.data?.user?.id!==previous.sub)return res.status(401).json({error:'Sessão inválida.'});
+ if(verified.error||verified.data?.user?.id!==previous.sub||!verified.data.user.email_confirmed_at)return res.status(401).json({error:'Sessão inválida.'});
  const {data:owned,error:dbError}=await supabase.from('profile_drafts').select('owner_id').eq('owner_id',verified.data.user.id).maybeSingle();
  if(dbError)throw dbError;if(!owned)return res.status(403).json({error:'Esta conta não possui um perfil autorizado.'});
  if(data.session.access_token!==previous.access||data.session.refresh_token!==previous.refresh){
@@ -56,14 +61,73 @@ async function auth(req,res,next){
 function csrf(req,res,next){if(!matchesCsrfToken(req.csrf,req.get('x-csrf-token')))return res.status(403).json({error:'Sessão de segurança inválida. Entre novamente.'});next();}
 app.get('/api/profiles/:username',async(req,res)=>{const {data,error}=await client().from('profiles').select('published,updated_at').eq('username',req.params.username.toLowerCase()).maybeSingle();if(error)throw error;if(!data)return res.status(404).json({error:'Perfil não encontrado.'});res.json({profile:data.published,updatedAt:data.updated_at});});
 app.get('/api/profile',async(req,res)=>{const {data,error}=await client().from('profiles').select('published,updated_at').eq('username',process.env.DEFAULT_PROFILE_USERNAME||'bmw').maybeSingle();if(error)throw error;if(!data)return res.status(404).json({error:'Perfil não encontrado.'});res.json({profile:data.published,updatedAt:data.updated_at});});
+app.get('/api/auth/options',(_req,res)=>res.json({registration:registrationEnabled}));
+
+app.post('/api/auth/register',origin,async(req,res)=>{
+ if(!registrationEnabled)return res.status(404).json({error:'Cadastro indisponível.'});
+ const parsed=parseSignup(req.body);
+ if(!parsed.success)return res.status(400).json({error:'Informe um nome de usuário com 3 a 40 caracteres, e-mail e senha de pelo menos 12 caracteres.'});
+ const {username,email,password}=parsed.data;
+ const admin=service();
+ const {data:available,error:lookup}=await admin.rpc('dwya_username_available',{p_username:username});
+ if(lookup)return serviceError(res,503);
+ if(!available)return res.status(409).json({error:'Este nome de usuário já está em uso.'});
+ const proof=randomBytes(32).toString('hex');
+ const supabase=client();
+ const {data,error}=await supabase.auth.signUp({email,password,options:{data:{dwya_signup_proof:proof}}});
+ const status=authServiceStatus(error);
+ if(status)return serviceError(res,status);
+ // If the provider does not require email confirmation, do not provision an account.
+ if(data?.session){
+  await supabase.auth.signOut({scope:'local'}).catch(()=>{});
+  return serviceError(res,503);
+ }
+ if(error){
+  if(['user_already_exists','email_exists'].includes(error.code))return res.status(202).json({ok:true});
+  if(error.code==='weak_password')return res.status(400).json({error:'Use uma senha mais forte.'});
+  return serviceError(res,503);
+ }
+ if(data?.user?.id){
+  const {error:provision}=await admin.rpc('dwya_initialize_account',{
+   p_owner:data.user.id,p_username:username,p_email:email,p_proof:proof,p_draft:accountDraft(username),
+  });
+  if(provision?.code==='23505')return res.status(409).json({error:'Este nome de usuário já está em uso.'});
+  if(provision)return serviceError(res,503);
+ }
+ // Supabase may return an obfuscated user for an already registered email.
+ return res.status(202).json({ok:true});
+});
+
+app.post('/api/auth/verify',origin,async(req,res)=>{
+ if(!registrationEnabled)return res.status(404).json({error:'Cadastro indisponível.'});
+ const parsed=parseConfirmation(req.body);
+ if(!parsed.success)return res.status(400).json({error:'Informe o e-mail e o código de confirmação.'});
+ const supabase=client();
+ const {error}=await supabase.auth.verifyOtp({email:parsed.data.email,token:parsed.data.code,type:'email'});
+ const status=authServiceStatus(error);
+ if(status)return serviceError(res,status);
+ if(error)return res.status(400).json({error:'Código inválido ou expirado.'});
+ await supabase.auth.signOut({scope:'local'}).catch(()=>{});
+ return res.json({ok:true});
+});
+
 app.post('/api/login',origin,async(req,res)=>{
- const credentials=loginCredentials(req.body);if(!credentials)return res.status(400).json({error:'Informe e-mail e senha válidos.'});
+ const credentials=loginCredentials(req.body);if(!credentials)return res.status(400).json({error:'Informe usuário ou e-mail e senha válidos.'});
  clearLegacy(res,cookies(req));
  if(!codec)return serviceError(res,503);
+ if(!credentials.email.includes('@')){
+  const username=usernameSchema.safeParse(credentials.email);
+  if(!username.success)return res.status(401).json({error:'Usuário, e-mail ou senha incorretos.'});
+  if(!serviceKey)return serviceError(res,503);
+  const lookup=await service().rpc('dwya_login_email',{p_username:username.data});
+  if(lookup.error)return serviceError(res,503);
+  credentials.email=lookup.data||'nonexistent-username@dwya.invalid';
+ }
  const supabase=client();const {data,error}=await supabase.auth.signInWithPassword(credentials);
  const authStatus=authServiceStatus(error);
  if(authStatus)return serviceError(res,authStatus);
- if(error||!data?.session||!data.user)return res.status(401).json({error:'E-mail ou senha incorretos.'});
+ if(error||!data?.session||!data.user)return res.status(401).json({error:'Usuário, e-mail ou senha incorretos.'});
+ if(!data.user.email_confirmed_at){await supabase.auth.signOut({scope:'local'}).catch(()=>{});return res.status(401).json({error:'Usuário, e-mail ou senha incorretos.'});}
  const {data:owned,error:lookup}=await supabase.from('profile_drafts').select('owner_id').eq('owner_id',data.user.id).maybeSingle();if(lookup)throw lookup;if(!owned){await supabase.auth.signOut({scope:'local'});return res.status(403).json({error:'Esta conta não possui um perfil autorizado.'});}
  try{
   await setSession(res,data.session,data.user.id);

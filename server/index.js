@@ -30,6 +30,7 @@ function auth(req,res,next) { req.session = session(req); if (!req.session) retu
 function sameOrigin(req,res,next) { const expected = appOrigin || `${req.protocol}://${req.get('host')}`; if (req.get('origin') !== expected) return res.status(403).json({ error: 'Origem da solicitação não permitida.' }); next(); }
 function csrf(req,res,next) { if (!matchesCsrfToken(req.session.csrf, req.get('x-csrf-token'))) return res.status(403).json({ error: 'Sessão de segurança inválida. Entre novamente.' }); next(); }
 if(process.env.SUPABASE_URL){const {default:cloud}=await import('./cloud.js');app.use('/api',(req,res,next)=>{req.url='/api'+req.url;return cloud(req,res,next);});app.get('/media/:owner/:file',(req,res)=>res.redirect(302,process.env.SUPABASE_URL+'/storage/v1/object/public/profile-images/'+encodeURIComponent(req.params.owner)+'/'+encodeURIComponent(req.params.file)));}
+app.get('/api/auth/options', (_req,res) => res.json({registration:false}));
 app.get('/api/profile', (_req,res) => { const result=readProfile(); result.profile.links=result.profile.links.filter(link=>link.visible); res.json(result); });
 app.get('/api/profiles/:username', (req,res) => {const result=readProfile();if(result.profile.username.toLowerCase()!==req.params.username.toLowerCase())return res.status(404).json({error:'Perfil não encontrado.'});result.profile.links=result.profile.links.filter(l=>l.visible);res.json(result);});
 app.post('/api/login', rateLimit({ windowMs: 15 * 60000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Muitas tentativas. Aguarde 15 minutos.' } }), sameOrigin, async (req,res) => {
@@ -74,12 +75,12 @@ app.post('/api/admin/upload', auth, sameOrigin, csrf, upload.single('image'), as
 });
 app.use('/uploads', express.static(path.join(dataDir,'uploads'), { maxAge:'1y', immutable:true, dotfiles:'deny', index:false }));
 app.use('/api', (_req,res) => res.status(404).json({error:'Rota não encontrada.'}));
-const authPages = ['/login', '/signin', '/logout'];
+const authPages = ['/login', '/signin', '/logout', '/signup'];
 const escape = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function metadata(html, req) {
   const route=req.path.toLowerCase().replace(/\/+$/, '');
   if(authPages.includes(route)){
-    const title=route==='/logout'?'Sair da conta | dwya':'Entrar | dwya';
+    const title=route==='/logout'?'Sair da conta | dwya':route==='/signup'?'Criar conta | dwya':'Entrar | dwya';
     return html.replace('<!--site-meta-->','<meta name="robots" content="noindex,nofollow">').replace(/<title>.*?<\/title>/,`<title>${title}</title>`);
   }
   if(req.path==='/')return html.replace('<!--site-meta-->','<meta name="description" content="dwya">').replace(/<title>.*?<\/title>/,'<title>dwya</title>');

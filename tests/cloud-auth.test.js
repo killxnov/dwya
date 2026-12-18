@@ -7,16 +7,17 @@ const origin = 'https://www.example.test';
 const authOrigin = 'https://dwya-auth-test.invalid';
 const ownerId = 'c4076b14-4ca6-465a-b823-019d13e20a50';
 const realFetch = globalThis.fetch;
+let registeredDraft;
 let server, url, providerResponse, submittedEmail, calls = 0, signOutStatus = 204, signOutScope;
-const mockUser = { id: ownerId, email: 'owner@example.test' };
+const mockUser = { id: ownerId, email: 'owner@example.test', email_confirmed_at: '2026-01-01T00:00:00Z' };
 const encode = data => Buffer.from(JSON.stringify(data)).toString('base64url');
 const segments = encode({ alg: 'HS256', typ: 'JWT' }) + '.' + encode({ sub: ownerId, exp: Math.floor(Date.now() / 1000) + 3600 });
 const mockAccess = segments + '.' + createHmac('sha256', 'fixture-key-for-local-provider').update(segments).digest('base64url');
 const mockSession = () => Response.json({ access_token: mockAccess, refresh_token: 'mock-refresh', expires_in: 3600, token_type: 'bearer', user: mockUser });
-const previous = Object.fromEntries(['APP_ORIGIN', 'NODE_ENV', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'SESSION_COOKIE_KEY'].map(key => [key, process.env[key]]));
+const previous = Object.fromEntries(['APP_ORIGIN', 'NODE_ENV', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'SESSION_COOKIE_KEY', 'SUPABASE_SECRET_KEY', 'ENABLE_PUBLIC_SIGNUP'].map(key => [key, process.env[key]]));
 
 before(async () => {
-  Object.assign(process.env, { APP_ORIGIN: origin, NODE_ENV: 'production', SUPABASE_URL: authOrigin, SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key', SESSION_COOKIE_KEY: Buffer.alloc(32, 11).toString('base64url') });
+  Object.assign(process.env, { SUPABASE_SECRET_KEY:'test-service-key', ENABLE_PUBLIC_SIGNUP:'true', APP_ORIGIN: origin, NODE_ENV: 'production', SUPABASE_URL: authOrigin, SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key', SESSION_COOKIE_KEY: Buffer.alloc(32, 11).toString('base64url') });
   globalThis.fetch = async (input, init) => {
     const target = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
     assert.equal(target.origin, authOrigin, 'The provider client must not contact any real service');
@@ -25,6 +26,14 @@ before(async () => {
       submittedEmail = JSON.parse(init.body).email;
       return providerResponse();
     }
+    if (target.pathname === '/rest/v1/rpc/dwya_username_available') return Response.json(true);
+    if (target.pathname === '/rest/v1/rpc/dwya_initialize_account') {
+      registeredDraft=JSON.parse(init.body).p_draft;
+      return Response.json(true);
+    }
+    if (target.pathname === '/rest/v1/rpc/dwya_login_email') return Response.json('owner@example.test');
+    if (target.pathname === '/auth/v1/signup') return Response.json({user:{id:ownerId,email:'newuser@example.test'}});
+    if (target.pathname === '/auth/v1/verify') return mockSession();
     if (target.pathname === '/auth/v1/user') return Response.json(mockUser);
     if (target.pathname === '/auth/v1/logout') {
       signOutScope = target.searchParams.get('scope');
@@ -122,4 +131,31 @@ test('cloud logout revokes only the current session and removes cookies before r
       assert.doesNotMatch(value, /Max-Age=/);
     }
   }
+});
+
+test('registration checks the name and returns acceptance without issuing session cookies',async()=>{
+  const response=await realFetch(url+'/api/auth/register',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
+    body:JSON.stringify({username:'NEWUSER',email:'newuser@example.test',password:'test password 1234'})});
+  assert.equal(response.status,202);
+  assert.deepEqual(await response.json(),{ok:true});
+  assert.equal(response.headers.getSetCookie().length,0);
+  assert.equal(registeredDraft.username,'newuser');
+  assert.deepEqual(registeredDraft.links,[]);
+});
+
+test('email verification does not start a browser session',async()=>{
+  signOutStatus=204;
+  const response=await realFetch(url+'/api/auth/verify',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
+    body:JSON.stringify({email:'newuser@example.test',code:'012345'})});
+  assert.equal(response.status,200);
+  assert.equal(response.headers.getSetCookie().length,0);
+});
+
+test('username login resolves the email on the backend only',async()=>{
+  providerResponse=mockSession;
+  const response=await realFetch(url+'/api/login',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
+    body:JSON.stringify({identifier:'fixture-owner',password:'test password'})});
+  assert.equal(response.status,200);
+  assert.equal(submittedEmail,'owner@example.test');
+  assert.deepEqual(await response.json(),{ok:true});
 });

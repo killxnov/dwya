@@ -11,7 +11,8 @@ export async function verifyPassword(password, stored) {
 }
 
 export function loginCredentials(body) {
-  const { email, password } = body || {};
+  const { identifier, email: legacyEmail, password } = body || {};
+  const email = identifier ?? legacyEmail;
   if (typeof email !== 'string' || typeof password !== 'string' || email.length > 254 || password.length > 256) return null;
   const normalized = email.trim().toLowerCase();
   return normalized && password ? { email: normalized, password } : null;
