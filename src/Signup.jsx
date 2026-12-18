@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AuthPassword, AuthShell, AuthSubmit } from './AuthShell';
+import { AuthFieldWarning, AuthPassword, AuthShell, AuthSubmit, useAuthWarnings, warningAttributes } from './AuthShell';
 import { api } from './api';
 
 export default function Signup() {
@@ -7,6 +7,7 @@ export default function Signup() {
   const [pendingEmail, setPendingEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const { warnings, report, clear } = useAuthWarnings();
   useEffect(() => {
     let active = true;
     api('/api/auth/options').then(data => { if (active) setEnabled(data.registration === true); })
@@ -19,21 +20,41 @@ export default function Signup() {
     if (busy || !enabled) return;
     const form = event.currentTarget;
     const data = new FormData(form);
-    setBusy(true);
+    const username = String(data.get('username') || '').trim();
+    const email = String(data.get('email') || '').trim();
+    const password = String(data.get('password') || '');
+    const code = String(data.get('code') || '').trim();
+    const next = {};
+    if (pendingEmail) {
+      if (!/^\d{6,10}$/.test(code)) next.code = 'Informe o código numérico de 6 a 10 dígitos.';
+    } else {
+      if (username.length < 1 || username.length > 14) next.username = 'O nome de usuário precisa ter de 1 a 14 caracteres.';
+      else if (!/^[a-z0-9][a-z0-9_.-]*$/i.test(username)) next.username = 'Comece com letra ou número. Use apenas letras sem acento, números, ponto, hífen ou sublinhado.';
+      if (!email || form.elements.email.validity.typeMismatch || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) next.email = 'Informe um e-mail válido.';
+      if (password.length < 8) next.password = 'A senha precisa ter pelo menos 8 caracteres.';
+    }
     setError('');
+    report(form, next);
+    if (Object.keys(next).length) return;
+    setBusy(true);
     try {
       if (pendingEmail) {
-        await api('/api/auth/verify', { method: 'POST', body: JSON.stringify({ email: pendingEmail, code: data.get('code') }) });
+        await api('/api/auth/verify', { method: 'POST', body: JSON.stringify({ email: pendingEmail, code }) });
         form.reset();
         location.replace('/login?confirmed=1');
       } else {
-        const email = data.get('email');
-        await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ email, username: data.get('username'), password: data.get('password') }) });
+        await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ email, username, password }) });
         form.reset();
         setPendingEmail(email);
       }
     } catch (err) {
-      setError(err.message);
+      if (!pendingEmail && err.status === 409) {
+        report(form, { username: 'Esse nome de usuário já está em uso. Escolha outro.' });
+      } else if (pendingEmail && err.status === 400) {
+        report(form, { code: err.message });
+      } else {
+        setError(err.message);
+      }
     } finally {
       setBusy(false);
     }
@@ -48,27 +69,29 @@ export default function Signup() {
     <AuthShell title={title} description={description}
       footer={<>Já tem uma conta? <a href="/login">Entrar</a></>}>
       {enabled && (
-        <form className="auth-form" onSubmit={submit} aria-busy={busy}>
+        <form className="auth-form" noValidate onSubmit={submit} onInput={clear} aria-busy={busy}>
           {pendingEmail ? (
             <div className="auth-field">
               <label htmlFor="auth-code">Código de confirmação</label>
               <input id="auth-code" className="auth-code" name="code" inputMode="numeric" autoComplete="one-time-code"
-                minLength={6} maxLength={10} required disabled={busy} />
+                required disabled={busy} {...warningAttributes('code', warnings.code)} />
+              <AuthFieldWarning field="code" message={warnings.code} />
             </div>
           ) : (
             <>
               <div className="auth-field">
                 <label htmlFor="auth-username">Nome de usuário</label>
                 <input id="auth-username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false}
-                  minLength={1} maxLength={14} required disabled={busy} aria-describedby="username-hint" />
-                <small id="username-hint">De 1 a 14 caracteres.</small>
+                  required disabled={busy} {...warningAttributes('username', warnings.username)} />
+                <AuthFieldWarning field="username" message={warnings.username} />
               </div>
               <div className="auth-field">
                 <label htmlFor="auth-email">E-mail</label>
                 <input id="auth-email" name="email" type="email" autoComplete="email" autoCapitalize="none"
-                  maxLength={254} required disabled={busy} />
+                  maxLength={254} required disabled={busy} {...warningAttributes('email', warnings.email)} />
+                <AuthFieldWarning field="email" message={warnings.email} />
               </div>
-              <AuthPassword autoComplete="new-password" minLength={8} hint="Pelo menos 8 caracteres." disabled={busy} />
+              <AuthPassword autoComplete="new-password" minLength={8} warning={warnings.password} disabled={busy} />
             </>
           )}
           {error && <p className="auth-error" role="alert">{error}</p>}
