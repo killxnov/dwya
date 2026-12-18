@@ -176,11 +176,6 @@ input[type="range"]:disabled {
   color: #f2f2f3;
 }
 .admin-layout.profile-editor .effect-controls { margin-top: 25px; }
-.admin-layout.profile-editor .info-note {
-  margin-top: 16px;
-  padding-top: 15px;
-  border-top: 1px solid #ffffff0f;
-}
 .admin-layout.profile-editor .account-delete-card > p,
 .admin-layout.profile-editor .confirm-dialog p:not(.form-error) {
   margin: 0 0 18px;
@@ -281,4 +276,87 @@ input[type="range"]:disabled {
 .admin-layout.profile-editor .glass-preview + .range-field { margin-top: 18px; }
 @media (max-width: 360px) {
   .admin-layout.profile-editor .effect-selector button { padding-inline: 6px; gap: 5px; }
+}
+
+/* Important controls use opaque fills, not the decorative glass treatment. */
+.admin-layout.profile-editor .editor-action {
+  --action-fill: #ededf0;
+  --action-ink: #141418;
+  --action-edge: #ededf0;
+  --action-hover: #fff;
+  background: var(--action-fill);
+  color: var(--action-ink);
+  border-color: var(--action-edge);
+  box-shadow: none;
+}
+.admin-layout.profile-editor .editor-action.editor-action-danger {
+  --action-fill: #971e30;
+  --action-edge: #ba3b4f;
+  --action-hover: #ad2338;
+  --action-ink: #fff;
+}
+.admin-layout.profile-editor .delete-confirm-actions .editor-action-danger {
+  --action-fill: #aa2237;
+  --action-hover: #bf283f;
+}
+.admin-layout.profile-editor .editor-action:disabled {
+  --action-fill: #313135;
+  --action-edge: #3d3d43;
+  --action-ink: #c0c0c5;
+  opacity: 1;
+}
+.admin-layout.profile-editor .delete-confirm-actions .secondary-button {
+  background: #202024;
+  border-color: #3a3a40;
+  color: #ededf0;
+  box-shadow: none;
+}
+@media (hover: hover) {
+  .admin-layout.profile-editor button.editor-action:is(.primary-button, .secondary-button):not(:disabled):hover {
+    background: var(--action-hover);
+    color: var(--action-ink);
+  }
+  .admin-layout.profile-editor .delete-confirm-actions .secondary-button:not(:disabled):hover {
+    background: #2b2b30;
+  }
+}
+
+.admin-layout.profile-editor .delete-confirm-dialog {
+  width: min(100%, 464px);
+  max-height: calc(100dvh - 48px);
+  overflow: auto;
+  padding: clamp(22px, 6vw, 32px);
+}
+.admin-layout.profile-editor .delete-confirm-dialog h2 {
+  margin: 0 0 10px;
+  line-height: 1.25;
+}
+.admin-layout.profile-editor .delete-confirm-dialog > p:not(.form-error) {
+  margin: 0;
+}
+.admin-layout.profile-editor .delete-confirm-form {
+  display: grid;
+  gap: 24px;
+  margin-top: 26px;
+}
+.admin-layout.profile-editor .delete-confirm-form .field,
+.admin-layout.profile-editor .delete-confirm-form .form-error,
+.admin-layout.profile-editor .delete-confirm-actions {
+  margin: 0;
+}
+.admin-layout.profile-editor .delete-confirm-form .field { gap: 10px; }
+.admin-layout.profile-editor .delete-confirm-form input[type="password"] { min-height: 46px; }
+.admin-layout.profile-editor .delete-confirm-actions {
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+.admin-layout.profile-editor .delete-confirm-actions > button {
+  min-height: 44px;
+  text-wrap: balance;
+}
+@media (max-width: 460px) {
+  .admin-layout.profile-editor .delete-confirm-dialog { border-radius: 20px; }
+  .admin-layout.profile-editor .delete-confirm-form { gap: 20px; margin-top: 22px; }
+  .admin-layout.profile-editor .delete-confirm-actions { flex-direction: column; }
+  .admin-layout.profile-editor .delete-confirm-actions > button { width: 100%; }
 }
