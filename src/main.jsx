@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { ArrowRight } from 'lucide-react';
 import Profile from './Profile';
 import { api } from './api';
 import './styles.css';
@@ -28,7 +29,7 @@ function Home(){
   return ()=>{controller.abort();window.removeEventListener('pageshow',restore);};
  },[]);
  return <main className="dwya-home">
-  <a className="dwya-home-account" href={signedIn?'/perfil':'/login'}>{signedIn?'Perfil':'Login'}</a>
+  <a className="dwya-home-account" href={signedIn?'/perfil':'/login'}>{signedIn?'Perfil':'Login'}<ArrowRight size={15} aria-hidden="true" /></a>
   <h1>dwya</h1>
  </main>;
 }

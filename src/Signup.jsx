@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { AuthPassword, AuthShell, AuthSubmit } from './AuthShell';
 import { api } from './api';
 
 export default function Signup() {
@@ -39,32 +39,42 @@ export default function Signup() {
     }
   }
 
+  const title = pendingEmail ? 'Confirme seu e-mail' : 'Criar conta';
+  const description = enabled === null ? 'Verificando se o cadastro está disponível…' : !enabled
+    ? 'O cadastro ainda não está disponível.'
+    : pendingEmail ? 'Se o cadastro foi iniciado, você receberá o código por e-mail.' : 'Escolha seu nome de usuário para começar.';
+
   return (
-    <div className="admin-login" data-theme="dark">
-      <div className="login-landscape" />
-      <a className="back-link" href="/login"><ArrowLeft size={16} />Voltar para entrar</a>
-      <main className="login-card glass">
-        <h1>{pendingEmail ? 'Confirme seu e-mail' : 'Criar conta'}</h1>
-        {enabled === null ? <p>Verificando cadastro…</p> : enabled ? (
-          <>
-            <p>{pendingEmail ? 'Se o cadastro pôde ser iniciado, você receberá um código por e-mail.' : 'Escolha seu usuário e confirme o e-mail para começar.'}</p>
-            <form onSubmit={submit} aria-busy={busy}>
-              {pendingEmail ? (
-                <label className="field"><span>Código de confirmação</span><input name="code" inputMode="numeric" autoComplete="one-time-code" minLength={6} maxLength={10} required /></label>
-              ) : (
-                <>
-                  <label className="field"><span>Nome de usuário</span><input name="username" autoComplete="username" autoCapitalize="none" minLength={1} maxLength={14} required /><small>De 1 a 14 caracteres.</small></label>
-                  <label className="field"><span>E-mail</span><input name="email" type="email" autoComplete="email" maxLength={254} required /></label>
-                  <label className="field"><span>Senha</span><input name="password" type="password" autoComplete="new-password" minLength={8} maxLength={256} required /><small>Pelo menos 8 caracteres.</small></label>
-                </>
-              )}
-              {error && <p className="form-error" role="alert">{error}</p>}
-              <button className="primary-button" type="submit" disabled={busy}>{busy ? 'Aguarde…' : pendingEmail ? 'Confirmar e-mail' : 'Criar conta'}</button>
-            </form>
-          </>
-        ) : <p>O cadastro ainda não está disponível.</p>}
-        <p>Já tem uma conta? <a href="/login">Entrar</a></p>
-      </main>
-    </div>
+    <AuthShell title={title} description={description}
+      footer={<>Já tem uma conta? <a href="/login">Entrar</a></>}>
+      {enabled && (
+        <form className="auth-form" onSubmit={submit} aria-busy={busy}>
+          {pendingEmail ? (
+            <div className="auth-field">
+              <label htmlFor="auth-code">Código de confirmação</label>
+              <input id="auth-code" className="auth-code" name="code" inputMode="numeric" autoComplete="one-time-code"
+                minLength={6} maxLength={10} required disabled={busy} />
+            </div>
+          ) : (
+            <>
+              <div className="auth-field">
+                <label htmlFor="auth-username">Nome de usuário</label>
+                <input id="auth-username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false}
+                  minLength={1} maxLength={14} required disabled={busy} aria-describedby="username-hint" />
+                <small id="username-hint">De 1 a 14 caracteres.</small>
+              </div>
+              <div className="auth-field">
+                <label htmlFor="auth-email">E-mail</label>
+                <input id="auth-email" name="email" type="email" autoComplete="email" autoCapitalize="none"
+                  maxLength={254} required disabled={busy} />
+              </div>
+              <AuthPassword autoComplete="new-password" minLength={8} hint="Pelo menos 8 caracteres." disabled={busy} />
+            </>
+          )}
+          {error && <p className="auth-error" role="alert">{error}</p>}
+          <AuthSubmit busy={busy} pendingLabel="Aguarde…">{pendingEmail ? 'Confirmar e-mail' : 'Criar conta'}</AuthSubmit>
+        </form>
+      )}
+    </AuthShell>
   );
 }
