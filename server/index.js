@@ -52,16 +52,17 @@ app.post('/api/login', rateLimit({ windowMs: 15 * 60000, limit: 20, standardHead
 });
 app.get('/api/me', auth, (req,res) => res.json({ csrf: req.session.csrf }));
 app.post('/api/logout', auth, sameOrigin, csrf, (req,res) => { db.prepare('DELETE FROM sessions WHERE token=?').run(req.session.token); res.clearCookie(cookieName,cookieAttributes).json({ ok:true }); });
-app.get('/api/admin/profile', auth, (_req,res) => res.json(readProfile(true)));
-app.put('/api/admin/profile', auth, sameOrigin, csrf, (req,res) => {
+app.get('/api/admin/overview', auth, (_req,res) => res.json({registrationEnabled:false,projectMode:'local'}));
+app.get('/api/profile-settings', auth, (_req,res) => res.json({...readProfile(true),canDeleteAccount:false,canAdministerSite:true}));
+app.put('/api/profile-settings', auth, sameOrigin, csrf, (req,res) => {
   const parsed = profileSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join(' • ') });
   db.prepare('UPDATE profiles SET draft=? WHERE id=1').run(JSON.stringify(parsed.data));
   res.json({ ok: true });
 });
-app.post('/api/admin/publish', auth, sameOrigin, csrf, (_req,res) => { const time = new Date().toISOString(); db.prepare('UPDATE profiles SET published=draft,updated_at=? WHERE id=1').run(time); res.json({ ok:true, updatedAt:time }); });
+app.post('/api/profile-settings/publish', auth, sameOrigin, csrf, (_req,res) => { const time = new Date().toISOString(); db.prepare('UPDATE profiles SET published=draft,updated_at=? WHERE id=1').run(time); res.json({ ok:true, updatedAt:time }); });
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8*1024*1024, files:1, fields:0 }, fileFilter: (_req,file,cb) => cb(null,['image/jpeg','image/png','image/webp','image/avif'].includes(file.mimetype)) });
-app.post('/api/admin/upload', auth, sameOrigin, csrf, upload.single('image'), async(req,res) => {
+app.post('/api/profile-settings/upload', auth, sameOrigin, csrf, upload.single('image'), async(req,res) => {
   if (!req.file) return res.status(400).json({ error:'Envie uma imagem JPG, PNG, WebP ou AVIF de até 8 MB.' });
   try {
     const input = sharp(req.file.buffer, { limitInputPixels: 40_000_000, animated: false });
@@ -75,12 +76,14 @@ app.post('/api/admin/upload', auth, sameOrigin, csrf, upload.single('image'), as
 });
 app.use('/uploads', express.static(path.join(dataDir,'uploads'), { maxAge:'1y', immutable:true, dotfiles:'deny', index:false }));
 app.use('/api', (_req,res) => res.status(404).json({error:'Rota não encontrada.'}));
-const authPages = ['/login', '/signin', '/logout', '/signup'];
+const privatePages = ['/login', '/signin', '/logout', '/signup', '/admin', '/perfil', '/perfil/preview'];
+app.get('/profile', (_req,res)=>res.set('Cache-Control','no-store').redirect(302,'/perfil'));
+app.get('/admin/preview', (_req,res)=>res.set('Cache-Control','no-store').redirect(302,'/perfil/preview'));
 const escape = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function metadata(html, req) {
   const route=req.path.toLowerCase().replace(/\/+$/, '');
-  if(authPages.includes(route)){
-    const title=route==='/logout'?'Sair da conta | dwya':route==='/signup'?'Criar conta | dwya':'Entrar | dwya';
+  if(privatePages.includes(route)){
+    const title=({'/logout':'Sair da conta','/signup':'Criar conta','/admin':'Administração','/perfil':'Meu perfil','/perfil/preview':'Prévia do perfil'}[route]||'Entrar')+' | dwya';
     return html.replace('<!--site-meta-->','<meta name="robots" content="noindex,nofollow">').replace(/<title>.*?<\/title>/,`<title>${title}</title>`);
   }
   if(req.path==='/')return html.replace('<!--site-meta-->','<meta name="description" content="dwya">').replace(/<title>.*?<\/title>/,'<title>dwya</title>');
@@ -91,16 +94,16 @@ function metadata(html, req) {
   return html.replace('<!--site-meta-->',meta).replace(/<title>.*?<\/title>/,`<title>${escape(seo.title)}</title>`);
 }
 app.use((req,res,next)=>{
-  if(authPages.includes(req.path.toLowerCase().replace(/\/+$/, '')))res.set({'X-Robots-Tag':'noindex, nofollow','Cache-Control':'no-store'});
+  if(privatePages.includes(req.path.toLowerCase().replace(/\/+$/, '')))res.set({'X-Robots-Tag':'noindex, nofollow','Cache-Control':'no-store'});
   next();
 });
 if (production) {
   app.use(express.static(path.join(root,'dist'),{index:false,maxAge:'1h'}));
-  app.get(['/', '/admin', '/admin/preview', ...authPages, '/:username'],async(req,res)=>res.type('html').send(metadata(await readFile(path.join(root,'dist/index.html'),'utf8'),req)));
+  app.get(['/', ...privatePages, '/:username'],async(req,res)=>res.type('html').send(metadata(await readFile(path.join(root,'dist/index.html'),'utf8'),req)));
 } else {
   const {createServer} = await import('vite'); const vite = await createServer({server:{middlewareMode:true,hmr:{port:Number(process.env.PORT||3000)+21678}},appType:'custom'});
   app.use(vite.middlewares);
-  app.get(['/', '/admin', '/admin/preview', ...authPages, '/:username'],async(req,res)=> { const html = await vite.transformIndexHtml(req.originalUrl,await readFile(path.join(root,'index.html'),'utf8')); res.type('html').send(metadata(html,req)); });
+  app.get(['/', ...privatePages, '/:username'],async(req,res)=> { const html = await vite.transformIndexHtml(req.originalUrl,await readFile(path.join(root,'index.html'),'utf8')); res.type('html').send(metadata(html,req)); });
 }
 app.use((_req,res)=>res.status(404).type('text').send('Página não encontrada.'));
 app.use((err,_req,res,_next)=>{ console.error(err.message); res.status(err instanceof multer.MulterError ? 400 : err.status || 500).json({error: err instanceof multer.MulterError ? 'Arquivo inválido ou maior que 8 MB.' : 'Não foi possível concluir a solicitação.'}); });

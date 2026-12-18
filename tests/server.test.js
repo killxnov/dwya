@@ -31,10 +31,10 @@ test('public profile loads from SQLite and has security headers',async()=>{
  const res=await request('/api/profile');assert.equal(res.status,200);const {profile}=await res.json();assert.equal(profile.name,initialProfile.name);assert.equal(res.headers.get('x-content-type-options'),'nosniff');assert.match(res.headers.get('cache-control'),/no-store/);
 });
 test('private reads and writes require authentication',async()=>{
- assert.equal((await request('/api/admin/profile')).status,401);
- assert.equal((await request('/api/admin/profile',{method:'PUT',body:JSON.stringify(initialProfile)})).status,401);
- assert.equal((await request('/api/admin/publish',{method:'POST'})).status,401);
- assert.equal((await request('/api/admin/upload',{method:'POST'})).status,401);
+ assert.equal((await request('/api/profile-settings')).status,401);
+ assert.equal((await request('/api/profile-settings',{method:'PUT',body:JSON.stringify(initialProfile)})).status,401);
+ assert.equal((await request('/api/profile-settings/publish',{method:'POST'})).status,401);
+ assert.equal((await request('/api/profile-settings/upload',{method:'POST'})).status,401);
 });
 test('login rejects foreign origins and invalid credentials',async()=>{
  const body=JSON.stringify({email:'owner@example.com',password});
@@ -47,7 +47,7 @@ test('owner login issues an HttpOnly SameSite session; CSRF comes from the authe
  const session=await request('/api/me',{headers:{Cookie:cookie}});assert.equal(session.status,200);csrf=(await session.json()).csrf;assert.equal(csrf.length,64);
 });
 test('auth addresses are private UI routes and opening logout keeps the session active',async()=>{
- for(const address of ['/login','/signin','/logout']){
+ for(const address of ['/login','/signin','/logout','/signup','/admin','/perfil','/perfil/preview']){
   const response=await request(address,{headers:headers()});
   assert.equal(response.status,200);
   assert.match(response.headers.get('x-robots-tag'),/noindex/);
@@ -56,46 +56,63 @@ test('auth addresses are private UI routes and opening logout keeps the session 
  assert.equal((await request('/api/me',{headers:headers()})).status,200);
  assert.equal((await request('/api/logout',{headers:headers()})).status,404);
  assert.equal((await request('/api/me',{headers:headers()})).status,200);
- for(const username of ['login','signin','logout']){
+ for(const username of ['login','signin','logout','perfil','profile']){
   assert.equal(profileSchema.safeParse({...initialProfile,username}).success,false);
  }
 });
 
+test('profile settings and site administration use separate routes in local mode',async()=>{
+ for(const [address,location] of [['/profile','/perfil'],['/admin/preview','/perfil/preview']]){
+  const response=await request(address,{redirect:'manual'});
+  assert.equal(response.status,302);
+  assert.equal(response.headers.get('location'),location);
+ }
+ assert.equal((await request('/api/admin/overview')).status,401);
+ const site=await request('/api/admin/overview',{headers:headers()});
+ assert.equal(site.status,200);
+ assert.deepEqual(await site.json(),{registrationEnabled:false,projectMode:'local'});
+ assert.equal((await request('/api/admin/profile',{headers:headers()})).status,404);
+ const settings=await request('/api/profile-settings',{headers:headers()});
+ assert.equal(settings.status,200);
+ assert.equal((await settings.json()).canDeleteAccount,false);
+ assert.equal((await request('/api/profile-settings/account',{method:'DELETE',headers:headers(),body:JSON.stringify({password})})).status,404);
+});
+
 test('authenticated writes still require CSRF and same origin',async()=>{
- assert.equal((await request('/api/admin/publish',{method:'POST',headers:{Cookie:cookie}})).status,403);
- assert.equal((await request('/api/admin/publish',{method:'POST',headers:{...headers(),Origin:'https://malicious.example'}})).status,403);
+ assert.equal((await request('/api/profile-settings/publish',{method:'POST',headers:{Cookie:cookie}})).status,403);
+ assert.equal((await request('/api/profile-settings/publish',{method:'POST',headers:{...headers(),Origin:'https://malicious.example'}})).status,403);
 });
 test('draft is persisted and remains separate from the published profile',async()=>{
  const profile=structuredClone(initialProfile);profile.name='Rascunho privado';profile.links.reverse();profile.links[0].visible=false;
- assert.equal((await request('/api/admin/profile',{method:'PUT',headers:headers(),body:JSON.stringify(profile)})).status,200);
- const draft=await (await request('/api/admin/profile',{headers:headers()})).json();assert.equal(draft.profile.name,'Rascunho privado');assert.equal(draft.profile.links[0].visible,false);assert.equal(draft.profile.links[0].id,profile.links[0].id);
+ assert.equal((await request('/api/profile-settings',{method:'PUT',headers:headers(),body:JSON.stringify(profile)})).status,200);
+ const draft=await (await request('/api/profile-settings',{headers:headers()})).json();assert.equal(draft.profile.name,'Rascunho privado');assert.equal(draft.profile.links[0].visible,false);assert.equal(draft.profile.links[0].id,profile.links[0].id);
  assert.equal((await (await request('/api/profile')).json()).profile.name,initialProfile.name);
 });
 test('server rejects script links, invalid paths and out of range effects',async()=>{
  for(const mutate of [p=>p.links[0].url='javascript:alert(1)',p=>p.avatar='/uploads/../../.env',p=>p.appearance.intensity=10000]){
-  const profile=structuredClone(initialProfile);mutate(profile);assert.equal((await request('/api/admin/profile',{method:'PUT',headers:headers(),body:JSON.stringify(profile)})).status,400);
+  const profile=structuredClone(initialProfile);mutate(profile);assert.equal((await request('/api/profile-settings',{method:'PUT',headers:headers(),body:JSON.stringify(profile)})).status,400);
  }
  assert.equal(profileSchema.safeParse(initialProfile).success,true);
 });
 test('uploads reject SVG and disguised image content',async()=>{
- for(const type of ['image/svg+xml','image/png']){const body=new FormData();body.append('image',new Blob(['<svg><script>alert(1)</script></svg>'],{type}),'icon.png');assert.equal((await request('/api/admin/upload',{method:'POST',headers:headers(),body})).status,400);}
+ for(const type of ['image/svg+xml','image/png']){const body=new FormData();body.append('image',new Blob(['<svg><script>alert(1)</script></svg>'],{type}),'icon.png');assert.equal((await request('/api/profile-settings/upload',{method:'POST',headers:headers(),body})).status,400);}
 });
 test('uploads produce a real, persistent optimized WebP',async()=>{
  const body=new FormData();body.append('image',new Blob([await readFile('public/images/avatar.webp')],{type:'image/webp'}),'avatar.webp');
- const res=await request('/api/admin/upload?kind=avatar',{method:'POST',headers:headers(),body});assert.equal(res.status,200);const {url}=await res.json();assert.match(url,/^\/uploads\/[\da-f-]+\.webp$/);
+ const res=await request('/api/profile-settings/upload?kind=avatar',{method:'POST',headers:headers(),body});assert.equal(res.status,200);const {url}=await res.json();assert.match(url,/^\/uploads\/[\da-f-]+\.webp$/);
  const image=await fetch(origin+url);assert.equal(image.status,200);assert.match(image.headers.get('content-type'),/image\/webp/);assert.ok((await readFile(path.join(directory,url))).length>100);
 });
 test('publishing makes the saved draft public and updates metadata',async()=>{
  const profile=structuredClone(initialProfile);profile.name='Perfil publicado';profile.seo.title='Título atualizado';profile.links[0].visible=false;
- await request('/api/admin/profile',{method:'PUT',headers:headers(),body:JSON.stringify(profile)});
- assert.equal((await request('/api/admin/publish',{method:'POST',headers:headers()})).status,200);
+ await request('/api/profile-settings',{method:'PUT',headers:headers(),body:JSON.stringify(profile)});
+ assert.equal((await request('/api/profile-settings/publish',{method:'POST',headers:headers()})).status,200);
  const published=(await (await request('/api/profile')).json()).profile;
  assert.equal(published.name,'Perfil publicado');assert.equal(published.links.length,profile.links.length-1);assert.ok(published.links.every(l=>l.visible));
  const html=await (await fetch(origin+'/'+profile.username)).text();assert.match(html,/<title>Título atualizado<\/title>/);assert.match(html,/property="og:image"/);
 });
 test('logout revokes the stored session immediately',async()=>{
  assert.equal((await request('/api/logout',{method:'POST',headers:headers()})).status,200);
- assert.equal((await request('/api/admin/profile',{headers:headers()})).status,401);
+ assert.equal((await request('/api/profile-settings',{headers:headers()})).status,401);
 });
 test('failed login attempts are rate limited',async()=>{
  let response;

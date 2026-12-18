@@ -24,7 +24,7 @@ export default function Logout() {
   return (
     <div className="admin-login" data-theme="dark">
       <div className="login-landscape" />
-      <a href="/admin" className="back-link"><ArrowLeft size={16} />Voltar ao painel</a>
+      <a href="/perfil" className="back-link"><ArrowLeft size={16} />Voltar às configurações</a>
       <main className="login-card glass">
         <h1>Sair da conta?</h1>
         <p>Isso encerra sua sessão neste navegador.</p>

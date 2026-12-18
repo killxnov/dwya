@@ -4,8 +4,9 @@ A produção usa **Vercel Functions + Supabase Auth, Postgres e Storage**. SQLit
 
 - `/`: página escura com entrada animada de dwya.
 - `/:username`: perfil público independente, com metadados de compartilhamento renderizados no servidor.
-- `/admin`: login e painel do perfil pertencente à conta autenticada.
-- `/login` e `/signin`: formulário de entrada; após a autenticação, abrem `/admin`.
+- `/perfil` (`/profile` redireciona): área pessoal para editar, publicar e, no Supabase, excluir a própria conta com a senha atual.
+- `/admin`: visão administrativa do site; no Supabase, conceda acesso configurando `SITE_ADMIN_IDS` apenas no servidor, com UUIDs verificados de contas administrativas. No SQLite, só o proprietário único entra e sua exclusão não fica disponível no painel.
+- `/login` e `/signin`: formulário de entrada; após a autenticação, abrem `/perfil` por padrão.
 - `/logout`: tela de confirmação; só encerra a sessão via `POST /api/logout` com proteção CSRF.
 - `/api/*`: API Node na Vercel; não depende de um processo Express permanente ou disco local.
 
@@ -29,7 +30,7 @@ Uploads em produção aceitam até **4 MB**, abaixo do limite de requisição da
 
 ## Criar outros perfis
 
-O cadastro público ainda não está habilitado na interface. Crie a conta pelo Supabase Auth (ou pela Admin API em um ambiente seguro), registre uma linha em `profile_drafts` com `owner_id` igual ao UUID da conta e conteúdo validado por `profileSchema`. Depois, essa conta pode entrar em /admin e publicar seu próprio perfil. Não reutilize o UUID de outro proprietário. O comando local `admin:create` gerencia somente o SQLite legado.
+O cadastro público é controlado por `ENABLE_PUBLIC_SIGNUP`; novos usuários confirmam o e-mail antes de entrar em `/perfil` para publicar. O comando local `admin:create` gerencia somente o SQLite legado.
 
 ## Desenvolvimento
 
@@ -65,7 +66,7 @@ npm run admin:create
 npm run dev
 ```
 
-Abra o perfil em **http://localhost:3000** e o painel em **http://localhost:3000/admin**. Depois de criar a conta, apague o valor de `ADMIN_PASSWORD` do `.env`. O servidor usa o hash persistido no banco, não a senha do ambiente.
+Abra o perfil em **http://localhost:3000** e o painel em **http://localhost:3000/perfil**. Depois de criar a conta, apague o valor de `ADMIN_PASSWORD` do `.env`. O servidor usa o hash persistido no banco, não a senha do ambiente.
 
 O primeiro acesso cria automaticamente `data/profile.sqlite` e o diretório `data/uploads`. O conteúdo inicial é um perfil fictício; substitua nome, biografia, foto e links pelo painel. As redes iniciais apontam para as páginas gerais dos serviços, e o e-mail é `hello@example.com`.
 
@@ -122,7 +123,7 @@ Requer uma máquina com Docker Compose, volume persistente e portas 80/443 dispo
    docker compose up -d profile caddy
    ```
 
-O Caddy faz o proxy e obtém o certificado HTTPS. O app roda como usuário sem privilégios; o SQLite e os uploads ficam no volume `profile-data`. O perfil abre no domínio raiz e o painel em `/admin`. A emissão do certificado exige DNS correto e acesso às portas 80/443. O serviço auxiliar `admin` só roda explicitamente com o perfil `tools`.
+O Caddy faz o proxy e obtém o certificado HTTPS. O app roda como usuário sem privilégios; o SQLite e os uploads ficam no volume `profile-data`. O perfil abre no domínio raiz e o editor pessoal em `/perfil`. A emissão do certificado exige DNS correto e acesso às portas 80/443. O serviço auxiliar `admin` só roda explicitamente com o perfil `tools`.
 
 O arquivo Compose está preparado para hospedagem, mas a imagem Docker e a emissão de certificados não foram executadas no ambiente de desenvolvimento desta entrega.
 

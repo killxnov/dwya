@@ -6,23 +6,39 @@ import { createHmac } from 'node:crypto';
 const origin = 'https://www.example.test';
 const authOrigin = 'https://dwya-auth-test.invalid';
 const ownerId = 'c4076b14-4ca6-465a-b823-019d13e20a50';
+const siteAdminId = 'b84f8043-1c55-4b76-9be5-aad47e7740fe';
 const realFetch = globalThis.fetch;
 let registeredDraft, signupLookups = [], signupRequests = 0, uniqueConflict = false;
 let server, url, providerResponse, submittedEmail, calls = 0, signOutStatus = 204, signOutScope;
-const mockUser = { id: ownerId, email: 'owner@example.test', email_confirmed_at: '2026-01-01T00:00:00Z' };
+const mockUser = { id: ownerId, email: 'owner@example.test', email_confirmed_at: '2026-01-01T00:00:00Z', user_metadata: { role:'admin' } };
+const mockSiteAdmin = { ...mockUser, id:siteAdminId, email:'site-admin@example.test', user_metadata:{} };
+const deletedUsers = new Set();
+const storageObjects = new Map();
+const destructiveCalls = [];
+let tokenRequests = 0, storageRemoveStatus = 200;
 const encode = data => Buffer.from(JSON.stringify(data)).toString('base64url');
-const segments = encode({ alg: 'HS256', typ: 'JWT' }) + '.' + encode({ sub: ownerId, exp: Math.floor(Date.now() / 1000) + 3600 });
-const mockAccess = segments + '.' + createHmac('sha256', 'fixture-key-for-local-provider').update(segments).digest('base64url');
-const mockSession = () => Response.json({ access_token: mockAccess, refresh_token: 'mock-refresh', expires_in: 3600, token_type: 'bearer', user: mockUser });
-const previous = Object.fromEntries(['APP_ORIGIN', 'NODE_ENV', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'SESSION_COOKIE_KEY', 'SUPABASE_SECRET_KEY', 'ENABLE_PUBLIC_SIGNUP'].map(key => [key, process.env[key]]));
+function makeAccess(id) {
+  const segments = encode({ alg: 'HS256', typ: 'JWT' }) + '.' + encode({ sub:id, exp: Math.floor(Date.now() / 1000) + 3600 });
+  return segments + '.' + createHmac('sha256', 'fixture-key-for-local-provider').update(segments).digest('base64url');
+}
+const mockAccess = makeAccess(ownerId);
+const mockAdminAccess = makeAccess(siteAdminId);
+const mockSessionFor = user => Response.json({ access_token:user.id===siteAdminId?mockAdminAccess:mockAccess, refresh_token:'mock-refresh', expires_in:3600, token_type:'bearer', user });
+const mockSession = () => mockSessionFor(mockUser);
+function fixtureUser(init) {
+  const token = new Headers(init?.headers).get('authorization');
+  return token===`Bearer ${mockAdminAccess}` ? mockSiteAdmin : mockUser;
+}
+const previous = Object.fromEntries(['APP_ORIGIN', 'NODE_ENV', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'SESSION_COOKIE_KEY', 'SUPABASE_SECRET_KEY', 'ENABLE_PUBLIC_SIGNUP', 'SITE_ADMIN_IDS'].map(key => [key, process.env[key]]));
 
 before(async () => {
-  Object.assign(process.env, { SUPABASE_SECRET_KEY:'test-service-key', ENABLE_PUBLIC_SIGNUP:'true', APP_ORIGIN: origin, NODE_ENV: 'production', SUPABASE_URL: authOrigin, SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key', SESSION_COOKIE_KEY: Buffer.alloc(32, 11).toString('base64url') });
+  Object.assign(process.env, { SUPABASE_SECRET_KEY:'test-service-key', ENABLE_PUBLIC_SIGNUP:'true', SITE_ADMIN_IDS:siteAdminId, APP_ORIGIN: origin, NODE_ENV: 'production', SUPABASE_URL: authOrigin, SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key', SESSION_COOKIE_KEY: Buffer.alloc(32, 11).toString('base64url') });
   globalThis.fetch = async (input, init) => {
     const target = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
     assert.equal(target.origin, authOrigin, 'The provider client must not contact any real service');
     calls += 1;
     if (target.pathname === '/auth/v1/token') {
+      tokenRequests += 1;
       submittedEmail = JSON.parse(init.body).email;
       return providerResponse();
     }
@@ -42,12 +58,52 @@ before(async () => {
       return Response.json({user:{id:ownerId,email:'newuser@example.test'}});
     }
     if (target.pathname === '/auth/v1/verify') return mockSession();
-    if (target.pathname === '/auth/v1/user') return Response.json(mockUser);
+    if (target.pathname === '/auth/v1/user') {
+      const user=fixtureUser(init);
+      return deletedUsers.has(user.id)
+        ? Response.json({code:'user_not_found',message:'Mock user not found'},{status:404})
+        : Response.json(user);
+    }
+    if (target.pathname === '/storage/v1/object/list/profile-images') {
+      const {prefix, offset=0, limit=100} = JSON.parse(init.body);
+      const normalizedPrefix=prefix.replace(/\/$/,'');
+      destructiveCalls.push(['list',normalizedPrefix]);
+      return Response.json((storageObjects.get(normalizedPrefix)||[]).slice(offset,offset+limit).map(name=>({id:name,name})));
+    }
+    if (target.pathname === '/storage/v1/object/profile-images' && init.method === 'DELETE') {
+      const {prefixes} = JSON.parse(init.body);
+      destructiveCalls.push(['remove',prefixes]);
+      if(storageRemoveStatus!==200) return Response.json({message:'Mock storage outage'},{status:storageRemoveStatus});
+      for(const fullPath of prefixes){
+        const [id,name]=fullPath.split('/');
+        storageObjects.set(id,(storageObjects.get(id)||[]).filter(object=>object!==name));
+      }
+      return Response.json(prefixes.map(name=>({name})));
+    }
+    if (target.pathname.startsWith('/auth/v1/admin/users/') && init.method === 'GET') {
+      const id=target.pathname.split('/').at(-1);
+      assert.equal(new Headers(init.headers).get('apikey'),'test-service-key');
+      assert.ok([ownerId,siteAdminId].includes(id));
+      const user=id===siteAdminId?mockSiteAdmin:mockUser;
+      return Response.json(user);
+    }
+    if (target.pathname.startsWith('/auth/v1/admin/users/') && init.method === 'DELETE') {
+      const id=target.pathname.split('/').at(-1);
+      destructiveCalls.push(['delete',id,JSON.parse(init.body).should_soft_delete]);
+      deletedUsers.add(id);
+      return Response.json({});
+    }
     if (target.pathname === '/auth/v1/logout') {
       signOutScope = target.searchParams.get('scope');
       return signOutStatus === 204 ? new Response(null, { status: 204 }) : Response.json({ message: 'mock outage' }, { status: signOutStatus });
     }
-    if (target.pathname === '/rest/v1/profile_drafts') return Response.json([{ owner_id: ownerId }]);
+    if (target.pathname === '/rest/v1/profile_drafts') {
+      const user=fixtureUser(init);
+      assert.equal(target.searchParams.get('owner_id'),`eq.${user.id}`);
+      if (deletedUsers.has(user.id)) return Response.json([]);
+      const row={owner_id:user.id,draft:{username:user.id===siteAdminId?'site-admin':'fixture-owner'},updated_at:'2026-01-01T00:00:00Z'};
+      return new Headers(init?.headers).get('accept')==='application/vnd.pgrst.object+json' ? Response.json(row) : Response.json([row]);
+    }
     throw new Error('Unexpected mock route');
   };
   const { default: app } = await import('../server/cloud.js');
@@ -206,4 +262,126 @@ test('username login resolves the email on the backend only',async()=>{
   assert.equal(response.status,200);
   assert.equal(submittedEmail,'owner@example.test');
   assert.deepEqual(await response.json(),{ok:true});
+});
+
+const adminOverview = cookie => realFetch(url+'/api/admin/overview',{headers:cookie?{Cookie:cookie}:{}});
+const profileSettings = cookie => realFetch(url+'/api/profile-settings',{headers:cookie?{Cookie:cookie}:{}});
+const deleteAccount = (headers = {}, body = { password:'test password' }) => realFetch(url+'/api/profile-settings/account',{
+  method:'DELETE', headers:{Origin:origin,'Content-Type':'application/json',...headers}, body:JSON.stringify(body),
+});
+async function fixtureBrowserSession(user=mockUser) {
+  providerResponse=()=>mockSessionFor(user);
+  const loggedIn=await login();
+  assert.equal(loggedIn.status,200);
+  const cookie=loggedIn.headers.getSetCookie().map(value=>value.split(';')[0]).join('; ');
+  const session=await realFetch(url+'/api/me',{headers:{Cookie:cookie}});
+  assert.equal(session.status,200);
+  const {csrf}=await session.json();
+  assert.match(csrf,/^[a-f0-9]{64}$/);
+  return {Cookie:cookie,'x-csrf-token':csrf};
+}
+
+test('site administration requires the server allowlist and exposes no private records',async()=>{
+  assert.equal((await adminOverview()).status,401);
+  const profileOwner=await fixtureBrowserSession();
+  assert.equal((await adminOverview(profileOwner.Cookie)).status,403,'Editable user metadata must be ignored');
+  const siteAdmin=await fixtureBrowserSession(mockSiteAdmin);
+  const response=await adminOverview(siteAdmin.Cookie);
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get('cache-control'),'no-store');
+  const data=await response.json();
+  assert.deepEqual(Object.keys(data).sort(),['projectMode','registrationEnabled']);
+  assert.equal(data.registrationEnabled,true);
+  assert.equal(typeof data.projectMode,'string');
+});
+
+test('authenticated users open only their own profile settings, not through legacy admin routes',async()=>{
+  assert.equal((await profileSettings()).status,401);
+  const profileOwner=await fixtureBrowserSession();
+  const response=await profileSettings(profileOwner.Cookie);
+  assert.equal(response.status,200);
+  const data=await response.json();
+  assert.equal(data.profile.username,'fixture-owner');
+  assert.equal(data.canDeleteAccount,true);
+  const legacy=await realFetch(url+'/api/admin/profile',{headers:{Cookie:profileOwner.Cookie}});
+  assert.equal(legacy.status,404);
+});
+
+test('site administrator is protected from self-deletion',async()=>{
+  const admin=await fixtureBrowserSession(mockSiteAdmin);
+  const settings=await profileSettings(admin.Cookie);
+  assert.equal(settings.status,200);
+  assert.equal((await settings.json()).canDeleteAccount,false);
+  const beforeCalls=destructiveCalls.length, beforeTokens=tokenRequests;
+  assert.equal((await deleteAccount(admin)).status,403);
+  assert.equal(destructiveCalls.length,beforeCalls);
+  assert.equal(tokenRequests,beforeTokens);
+});
+
+test('account deletion needs session, origin, CSRF and a strict password-only body',async()=>{
+  const headers=await fixtureBrowserSession();
+  const beforeCalls=destructiveCalls.length, beforeTokens=tokenRequests;
+  assert.equal((await deleteAccount()).status,401);
+  assert.equal((await deleteAccount({...headers,Origin:'https://other.example.test'})).status,403);
+  assert.equal((await deleteAccount({Cookie:headers.Cookie})).status,403);
+  assert.equal((await deleteAccount({...headers,'x-csrf-token':'0'.repeat(64)})).status,403);
+  assert.equal((await deleteAccount(headers,{})).status,400);
+  assert.equal((await deleteAccount(headers,{password:'test password',userId:siteAdminId})).status,400);
+  assert.equal(destructiveCalls.length,beforeCalls);
+  assert.equal(tokenRequests,beforeTokens);
+});
+
+test('account deletion stops before storage if the password or reconfirmed identity is wrong',async()=>{
+  const headers=await fixtureBrowserSession();
+  const beforeCalls=destructiveCalls.length;
+  providerResponse=()=>Response.json({code:'invalid_credentials',message:'Mock invalid credentials'},{status:400});
+  const wrong=await deleteAccount(headers);
+  assert.ok([401,403].includes(wrong.status),'An incorrect password must fail closed');
+  providerResponse=()=>mockSessionFor(mockSiteAdmin);
+  const other=await deleteAccount(headers);
+  assert.ok([401,403].includes(other.status),'A different verified user must fail closed');
+  assert.equal(destructiveCalls.length,beforeCalls);
+});
+
+test('a Storage removal failure prevents Auth account deletion',async()=>{
+  const headers=await fixtureBrowserSession();
+  storageObjects.set(ownerId,['old-avatar.webp']);
+  const beforeCalls=destructiveCalls.length;
+  storageRemoveStatus=503;
+  try{
+    const response=await deleteAccount(headers);
+    assert.equal(response.status,503);
+    assert.ok(destructiveCalls.slice(beforeCalls).some(([operation])=>operation==='remove'));
+    assert.ok(!destructiveCalls.slice(beforeCalls).some(([operation])=>operation==='delete'));
+  }finally{
+    storageRemoveStatus=200;
+  }
+});
+
+test('verified self-deletion clears only the caller, associated media, and both browser cookies',async()=>{
+  const headers=await fixtureBrowserSession();
+  const ownMedia=['avatar.webp','banner.webp',...Array.from({length:99},(_,index)=>`old-${index}.webp`)];
+  storageObjects.set(ownerId,ownMedia);
+  storageObjects.set(siteAdminId,['other-avatar.webp']);
+  const beforeCalls=destructiveCalls.length, beforeTokens=tokenRequests;
+  const response=await deleteAccount(headers);
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{ok:true});
+  assert.equal(tokenRequests,beforeTokens+1);
+  assert.equal(submittedEmail,mockUser.email);
+  const ordered=destructiveCalls.slice(beforeCalls);
+  const lists=ordered.filter(([op])=>op==='list');
+  assert.ok(lists.length>=2,'All pages must be checked');
+  assert.ok(lists.every(([,prefix])=>prefix===ownerId));
+  assert.deepEqual(ordered.filter(([op])=>op==='remove').flatMap(([,keys])=>keys).sort(),ownMedia.map(name=>`${ownerId}/${name}`).sort());
+  assert.deepEqual(ordered.at(-1),['delete',ownerId,false]);
+  assert.deepEqual(storageObjects.get(ownerId),[]);
+  assert.deepEqual(storageObjects.get(siteAdminId),['other-avatar.webp']);
+  const cookies=response.headers.getSetCookie();
+  assert.equal(cookies.length,2);
+  for(const cookie of cookies){
+    assert.match(cookie,/^__Host-dwya-v2-(access|refresh)=;/);
+    assert.match(cookie,/Expires=Thu, 01 Jan 1970/);
+  }
+  assert.equal((await profileSettings(headers.Cookie)).status,401);
 });

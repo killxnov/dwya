@@ -63,6 +63,7 @@ export default function Signup() {
             </form>
           </>
         ) : <p>O cadastro ainda não está disponível.</p>}
+        <p>Já tem uma conta? <a href="/login">Entrar</a></p>
       </main>
     </div>
   );

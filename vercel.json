@@ -5,6 +5,18 @@
   "regions": [
     "gru1"
   ],
+  "redirects": [
+    {
+      "source": "/profile",
+      "destination": "/perfil",
+      "permanent": false
+    },
+    {
+      "source": "/admin/preview",
+      "destination": "/perfil/preview",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/:path*",
@@ -19,7 +31,11 @@
       "destination": "/index.html"
     },
     {
-      "source": "/admin/preview",
+      "source": "/perfil",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/perfil/preview",
       "destination": "/index.html"
     },
     {
@@ -94,6 +110,19 @@
         {
           "key": "X-Robots-Tag",
           "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/perfil/:path*",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
         }
       ]
     },
