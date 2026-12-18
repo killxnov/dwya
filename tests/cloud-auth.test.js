@@ -7,7 +7,7 @@ const origin = 'https://www.example.test';
 const authOrigin = 'https://dwya-auth-test.invalid';
 const ownerId = 'c4076b14-4ca6-465a-b823-019d13e20a50';
 const realFetch = globalThis.fetch;
-let registeredDraft;
+let registeredDraft, signupLookups = [], signupRequests = 0, uniqueConflict = false;
 let server, url, providerResponse, submittedEmail, calls = 0, signOutStatus = 204, signOutScope;
 const mockUser = { id: ownerId, email: 'owner@example.test', email_confirmed_at: '2026-01-01T00:00:00Z' };
 const encode = data => Buffer.from(JSON.stringify(data)).toString('base64url');
@@ -26,13 +26,21 @@ before(async () => {
       submittedEmail = JSON.parse(init.body).email;
       return providerResponse();
     }
-    if (target.pathname === '/rest/v1/rpc/dwya_username_available') return Response.json(true);
+    if (target.pathname === '/rest/v1/rpc/dwya_username_available') {
+      const {p_username}=JSON.parse(init.body);
+      signupLookups.push(p_username);
+      return Response.json(p_username!=='taken');
+    }
     if (target.pathname === '/rest/v1/rpc/dwya_initialize_account') {
+      if (uniqueConflict) return Response.json({code:'23505',message:'duplicate login name'},{status:409});
       registeredDraft=JSON.parse(init.body).p_draft;
       return Response.json(true);
     }
     if (target.pathname === '/rest/v1/rpc/dwya_login_email') return Response.json('owner@example.test');
-    if (target.pathname === '/auth/v1/signup') return Response.json({user:{id:ownerId,email:'newuser@example.test'}});
+    if (target.pathname === '/auth/v1/signup') {
+      signupRequests+=1;
+      return Response.json({user:{id:ownerId,email:'newuser@example.test'}});
+    }
     if (target.pathname === '/auth/v1/verify') return mockSession();
     if (target.pathname === '/auth/v1/user') return Response.json(mockUser);
     if (target.pathname === '/auth/v1/logout') {
@@ -141,6 +149,46 @@ test('registration checks the name and returns acceptance without issuing sessio
   assert.equal(response.headers.getSetCookie().length,0);
   assert.equal(registeredDraft.username,'newuser');
   assert.deepEqual(registeredDraft.links,[]);
+});
+
+const registerName = (username, password = 'aB3!eF7?') => realFetch(url+'/api/auth/register',{
+  method:'POST', headers:{Origin:origin,'Content-Type':'application/json'},
+  body:JSON.stringify({username,email:'newuser@example.test',password}),
+});
+
+test('registration validates the new bounds before contacting the provider',async()=>{
+  const previousCalls=calls;
+  assert.equal((await registerName('x','aB3!eF7')).status,400);
+  assert.equal((await registerName('x'.repeat(15))).status,400);
+  assert.equal(calls,previousCalls);
+  for(const username of ['x','x2','x2b','x'.repeat(14)]){
+    const response=await registerName(username);
+    assert.equal(response.status,202);
+    assert.equal(registeredDraft.username,username);
+  }
+});
+
+test('already used usernames are rejected on every attempt before sending email',async()=>{
+  const before=signupRequests;
+  for(const username of ['TaKeN','taken']){
+    const response=await registerName(username);
+    assert.equal(response.status,409);
+    assert.match((await response.json()).error,/em uso/);
+  }
+  assert.deepEqual(signupLookups.slice(-2),['taken','taken']);
+  assert.equal(signupRequests,before);
+});
+
+test('a concurrent uniqueness conflict still rejects the duplicate username',async()=>{
+  uniqueConflict=true;
+  try{
+    const response=await registerName('competing-name');
+    assert.equal(response.status,409);
+    assert.match((await response.json()).error,/em uso/);
+    assert.equal(response.headers.getSetCookie().length,0);
+  }finally{
+    uniqueConflict=false;
+  }
 });
 
 test('email verification does not start a browser session',async()=>{

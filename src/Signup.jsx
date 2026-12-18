@@ -53,9 +53,9 @@ export default function Signup() {
                 <label className="field"><span>Código de confirmação</span><input name="code" inputMode="numeric" autoComplete="one-time-code" minLength={6} maxLength={10} required /></label>
               ) : (
                 <>
-                  <label className="field"><span>Nome de usuário</span><input name="username" autoComplete="username" autoCapitalize="none" minLength={3} maxLength={40} required /></label>
+                  <label className="field"><span>Nome de usuário</span><input name="username" autoComplete="username" autoCapitalize="none" minLength={1} maxLength={14} required /><small>De 1 a 14 caracteres.</small></label>
                   <label className="field"><span>E-mail</span><input name="email" type="email" autoComplete="email" maxLength={254} required /></label>
-                  <label className="field"><span>Senha</span><input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={256} required /><small>Pelo menos 12 caracteres.</small></label>
+                  <label className="field"><span>Senha</span><input name="password" type="password" autoComplete="new-password" minLength={8} maxLength={256} required /><small>Pelo menos 8 caracteres.</small></label>
                 </>
               )}
               {error && <p className="form-error" role="alert">{error}</p>}

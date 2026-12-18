@@ -66,7 +66,7 @@ app.get('/api/auth/options',(_req,res)=>res.json({registration:registrationEnabl
 app.post('/api/auth/register',origin,async(req,res)=>{
  if(!registrationEnabled)return res.status(404).json({error:'Cadastro indisponível.'});
  const parsed=parseSignup(req.body);
- if(!parsed.success)return res.status(400).json({error:'Informe um nome de usuário com 3 a 40 caracteres, e-mail e senha de pelo menos 12 caracteres.'});
+ if(!parsed.success)return res.status(400).json({error:'Informe um nome de usuário com 1 a 14 caracteres, e-mail e senha de pelo menos 8 caracteres.'});
  const {username,email,password}=parsed.data;
  const admin=service();
  const {data:available,error:lookup}=await admin.rpc('dwya_username_available',{p_username:username});
