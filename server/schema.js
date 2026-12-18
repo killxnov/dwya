@@ -2,11 +2,11 @@ import { z } from 'zod';
 
 export const icons = ['instagram', 'github', 'linkedin', 'youtube', 'twitter', 'mail', 'globe', 'figma', 'music', 'dribbble', 'link', 'coffee', 'twitch', 'discord', 'spotify', 'applemusic'];
 const text = (max) => z.string().trim().max(max);
-const image = z.string().max(200).refine(v => v === '' || /^\/(uploads\/[a-f0-9-]+\.webp|images\/[a-z-]+\.(webp|svg))$/.test(v), 'Selecione uma imagem enviada ao servidor.');
+const image = z.string().max(200).refine(v => v === '' || /^\/(uploads\/[a-f0-9-]+\.webp|images\/[a-z-]+\.(webp|svg)|media\/[a-f0-9-]+\/[a-f0-9-]+\.webp)$/.test(v), 'Selecione uma imagem enviada ao servidor.');
 const color = z.string().regex(/^#[\da-fA-F]{6}$/, 'Cor inválida.');
 const number = (min, max) => z.number().min(min).max(max);
 export const profileSchema = z.object({
-  name: text(60).min(1), username: text(40).regex(/^[a-zA-Z0-9_.-]+$/), bio: text(240), role: text(80), location: text(80), available: z.boolean(), availability: text(60), avatar: image,
+  name: text(60).min(1), username: text(40).toLowerCase().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).refine(v=>!['admin','api','media','assets','images','fonts','login','signup'].includes(v),'Nome de usuário reservado.'), bio: text(240), role: text(80), location: text(80), available: z.boolean(), availability: text(60), avatar: image,
   links: z.array(z.object({ id: z.string().uuid(), title: text(60).min(1), subtitle: text(100), url: z.string().max(2048).refine(v => { try { return ['https:', 'http:', 'mailto:'].includes(new URL(v).protocol); } catch { return false; } }, 'Use um endereço http, https ou mailto válido.'), icon: z.enum(icons), customIcon: image, visible: z.boolean(), featured: z.boolean() })).max(30),
   appearance: z.object({ defaultTheme: z.enum(['dark', 'light']), background: color, lightBackground: color, accent: color, banner: image, bannerDesktop: number(0, 100), bannerMobile: number(0, 100), gradient: number(0, 100), glass: number(8, 90), blur: number(0, 40), effect: z.enum(['none', 'rain', 'snow', 'orbs']), intensity: number(1, 100), speed: number(1, 100), size: number(1, 100), opacity: number(1, 100) }),
   seo: z.object({ title: text(100).min(1), description: text(200), image }),

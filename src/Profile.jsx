@@ -13,7 +13,7 @@ export default function Profile({profile,preview=false}) {
   useEffect(()=>{if(!preview) {document.documentElement.dataset.theme=activeTheme;document.title=profile.seo.title;}},[activeTheme,profile.seo.title,preview]);
   useEffect(()=>{ if(!sharing)return;const close=e=>{if(e.key==='Escape')setSharing(false);};addEventListener('keydown',close);return()=>removeEventListener('keydown',close); },[sharing]);
   function toggle(){const next=theme==='dark'?'light':'dark';setTheme(next);try{localStorage.setItem('primordial-theme',next);}catch{}}
-  const url=()=>`${location.origin}/`;
+  const url=()=>`${location.origin}/${encodeURIComponent(profile.username)}`;
   async function copy(){ try{await navigator.clipboard.writeText(url());setCopied(true);setTimeout(()=>setCopied(false),2500);}catch{setShareError('Não foi possível copiar. Selecione o endereço abaixo.');} }
   async function share(){if(navigator.share){try{await navigator.share({title:profile.name,text:profile.bio,url:url()});return;}catch(e){if(e.name==='AbortError')return;}}setSharing(true);}
   const initials=profile.name.split(' ').map(p=>p[0]).slice(0,2).join('');

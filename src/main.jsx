@@ -6,8 +6,10 @@ import './styles.css';
 const Admin=lazy(()=>import('./Admin'));
 function App(){
  const [profile,setProfile]=useState(null),[error,setError]=useState('');
- const admin=location.pathname==='/admin',preview=location.pathname==='/admin/preview';
- useEffect(()=>{if(!admin)api(preview?'/api/admin/profile':'/api/profile').then(d=>setProfile(d.profile)).catch(e=>setError(e.message));},[admin,preview]);
+ const home=location.pathname==='/',admin=location.pathname==='/admin',preview=location.pathname==='/admin/preview';
+ const username=decodeURIComponent(location.pathname.slice(1));
+ useEffect(()=>{if(!admin&&!home)api(preview?'/api/admin/profile':`/api/profiles/${encodeURIComponent(username)}`).then(d=>setProfile(d.profile)).catch(e=>setError(e.message));},[admin,preview,home,username]);
+ if(home)return <main className="dwya-home"><h1>dwya</h1></main>;
  if(admin)return <Suspense fallback={<div className="loading-screen"><span className="loader"/>Abrindo seu espaço…</div>}><Admin/></Suspense>;
  if(error)return <div className="loading-screen"><h1>Não foi possível abrir o perfil</h1><p>{error}</p><button className="primary-button" onClick={()=>location.reload()}>Tentar novamente</button>{preview&&<a href="/admin">Entrar no painel</a>}</div>;
  if(!profile)return <div className="loading-screen"><span className="loader"/>Preparando boas conexões…</div>;

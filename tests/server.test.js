@@ -17,7 +17,7 @@ async function request(route,options={}) {
 const headers=()=>({'Cookie':cookie,'x-csrf-token':csrf});
 before(async()=>{
  directory=await mkdtemp(path.join(tmpdir(),'primordial-test-'));
- const env={...process.env,DATA_DIR:directory,PORT:'3197',ADMIN_EMAIL:'owner@example.com',ADMIN_PASSWORD:password,APP_ORIGIN:origin,NODE_ENV:'test'};
+ const env={...process.env,DATA_DIR:directory,PORT:'3197',ADMIN_EMAIL:'owner@example.com',ADMIN_PASSWORD:password,APP_ORIGIN:origin,NODE_ENV:'test',SUPABASE_URL:''};
  const setup=spawnSync(process.execPath,['server/create-admin.js'],{env,encoding:'utf8',windowsHide:true});
  assert.equal(setup.status,0,setup.stderr);
  server=spawn(process.execPath,['server/index.js'],{env,stdio:['ignore','pipe','pipe'],windowsHide:true});
@@ -76,7 +76,7 @@ test('publishing makes the saved draft public and updates metadata',async()=>{
  assert.equal((await request('/api/admin/publish',{method:'POST',headers:headers()})).status,200);
  const published=(await (await request('/api/profile')).json()).profile;
  assert.equal(published.name,'Perfil publicado');assert.equal(published.links.length,profile.links.length-1);assert.ok(published.links.every(l=>l.visible));
- const html=await (await fetch(origin)).text();assert.match(html,/<title>Título atualizado<\/title>/);assert.match(html,/property="og:image"/);
+ const html=await (await fetch(origin+'/'+profile.username)).text();assert.match(html,/<title>Título atualizado<\/title>/);assert.match(html,/property="og:image"/);
 });
 test('logout revokes the stored session immediately',async()=>{
  assert.equal((await request('/api/logout',{method:'POST',headers:headers()})).status,200);

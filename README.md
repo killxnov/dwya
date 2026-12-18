@@ -1,3 +1,38 @@
+# dwya — perfis por username
+
+A produção usa **Vercel Functions + Supabase Auth, Postgres e Storage**. SQLite abaixo é somente o modo local legado.
+
+- `/`: página escura com entrada animada de dwya.
+- `/:username`: perfil público independente, com metadados de compartilhamento renderizados no servidor.
+- `/admin`: login e painel do perfil pertencente à conta autenticada.
+- `/api/*`: API Node na Vercel; não depende de um processo Express permanente ou disco local.
+
+## Produção
+
+Configure na Vercel: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` e `APP_ORIGIN` (origem HTTPS exata). A chave publicável não é um segredo. Nenhuma service-role é enviada ao navegador ou necessária no runtime. O arquivo `vercel.json` configura funções, rotas, imagens e metadados.
+
+A migração em `supabase/migrations/` cria perfis públicos, rascunhos privados, publicação transacional e políticas RLS por proprietário. Somente o próprio usuário consegue ler/alterar seu rascunho. Cada username é único; nomes de rotas do sistema são reservados. A publicação troca o endereço se o username mudar. O endereço anterior deixa de existir.
+
+O perfil atual foi migrado para `/bmw`, incluindo imagens e rascunho. As credenciais existentes foram preservadas no Supabase Auth. A função temporária de migração foi desativada após o uso. O backup SQLite anterior permanece apenas em `data/`, fora do Git.
+
+Uploads em produção aceitam até **4 MB**, abaixo do limite de requisição da Vercel, e são validados/convertidos para WebP no servidor. O Storage usa diretórios por UUID de usuário. Imagens são públicas por URL; rascunhos são privados. Sessões ficam em cookies HttpOnly, Secure e SameSite=Strict, com verificação de origem e CSRF. O limite de login é controlado pelo Supabase Auth.
+
+## Criar outros perfis
+
+O cadastro público ainda não está habilitado na interface. Crie a conta pelo Supabase Auth (ou pela Admin API em um ambiente seguro), registre uma linha em `profile_drafts` com `owner_id` igual ao UUID da conta e conteúdo validado por `profileSchema`. Depois, essa conta pode entrar em /admin e publicar seu próprio perfil. Não reutilize o UUID de outro proprietário. O comando local `admin:create` gerencia somente o SQLite legado.
+
+## Desenvolvimento
+
+Com as variáveis Supabase no .env, `npm run dev` usa o mesmo banco remoto — alterações e publicações afetam o projeto conectado. Para testes isolados, não configure SUPABASE_URL; `npm test` usa bancos temporários separados. Para outro projeto Supabase, ajuste também o destino de /media em vercel.json.
+
+## Verificação
+
+Build e 12 testes de integração locais, mais testes contra a API Supabase para login, rascunho privado, CSRF, salvamento, logout, perfil público e imagens migradas. O advisor de RLS não apontou exposição de tabelas; o Supabase sinaliza a opção de detecção de senhas vazadas desativada.
+
+---
+
+## Documentação do modo local legado
+
 # Primordial
 
 Perfil pessoal e central de links com estética monocromática, liquid glass e painel privado. A proposta segue o formato de páginas de perfil como [zyo.se](https://zyo.se) e [guns.lol](https://guns.lol): uma identidade pessoal, com fundo imersivo e todos os seus links em um lugar.

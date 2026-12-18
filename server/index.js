@@ -27,7 +27,9 @@ function session(req) { const cookies = Object.fromEntries((req.headers.cookie |
 function auth(req,res,next) { req.session = session(req); if (!req.session) return res.status(401).json({ error: 'Entre com sua conta para continuar.' }); next(); }
 function sameOrigin(req,res,next) { const expected = process.env.APP_ORIGIN || `${req.protocol}://${req.get('host')}`; if (req.get('origin') !== expected) return res.status(403).json({ error: 'Origem da solicitação não permitida.' }); next(); }
 function csrf(req,res,next) { if (req.get('x-csrf-token') !== req.session.csrf) return res.status(403).json({ error: 'Sessão de segurança inválida. Entre novamente.' }); next(); }
+if(process.env.SUPABASE_URL){const {default:cloud}=await import('./cloud.js');app.use('/api',(req,res,next)=>{req.url='/api'+req.url;return cloud(req,res,next);});app.get('/media/:owner/:file',(req,res)=>res.redirect(302,process.env.SUPABASE_URL+'/storage/v1/object/public/profile-images/'+encodeURIComponent(req.params.owner)+'/'+encodeURIComponent(req.params.file)));}
 app.get('/api/profile', (_req,res) => { const result=readProfile(); result.profile.links=result.profile.links.filter(link=>link.visible); res.json(result); });
+app.get('/api/profiles/:username', (req,res) => {const result=readProfile();if(result.profile.username.toLowerCase()!==req.params.username.toLowerCase())return res.status(404).json({error:'Perfil não encontrado.'});result.profile.links=result.profile.links.filter(l=>l.visible);res.json(result);});
 app.post('/api/login', rateLimit({ windowMs: 15 * 60000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Muitas tentativas. Aguarde 15 minutos.' } }), sameOrigin, async (req,res) => {
   const { email, password } = req.body || {};
   if (typeof email !== 'string' || typeof password !== 'string' || email.length > 254 || password.length > 256) return res.status(400).json({ error: 'Informe e-mail e senha válidos.' });
@@ -71,18 +73,20 @@ app.use('/uploads', express.static(path.join(dataDir,'uploads'), { maxAge:'1y', 
 app.use('/api', (_req,res) => res.status(404).json({error:'Rota não encontrada.'}));
 const escape = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function metadata(html, req) {
+  if(req.path==='/')return html.replace('<!--site-meta-->','<meta name="description" content="dwya">').replace(/<title>.*?<\/title>/,'<title>dwya</title>');
   const {profile} = readProfile(); const seo = profile.seo;
   const origin = process.env.APP_ORIGIN;
-  const meta = `<meta name="description" content="${escape(seo.description)}"><meta property="og:title" content="${escape(seo.title)}"><meta property="og:description" content="${escape(seo.description)}"><meta property="og:type" content="profile"><meta name="twitter:card" content="summary_large_image">${origin ? `<link rel="canonical" href="${escape(origin)}"><meta property="og:url" content="${escape(origin)}">` : ''}${origin && seo.image ? `<meta property="og:image" content="${escape(origin + seo.image)}">` : ''}${req.path.startsWith('/admin') ? '<meta name="robots" content="noindex,nofollow">' : ''}`;
+  const profileUrl=origin?origin+'/'+encodeURIComponent(profile.username):'';
+  const meta = `<meta name="description" content="${escape(seo.description)}"><meta property="og:title" content="${escape(seo.title)}"><meta property="og:description" content="${escape(seo.description)}"><meta property="og:type" content="profile"><meta name="twitter:card" content="summary_large_image">${origin ? `<link rel="canonical" href="${escape(profileUrl)}"><meta property="og:url" content="${escape(profileUrl)}">` : ''}${origin && seo.image ? `<meta property="og:image" content="${escape(origin + seo.image)}">` : ''}${req.path.startsWith('/admin') ? '<meta name="robots" content="noindex,nofollow">' : ''}`;
   return html.replace('<!--site-meta-->',meta).replace(/<title>.*?<\/title>/,`<title>${escape(seo.title)}</title>`);
 }
 if (production) {
   app.use(express.static(path.join(root,'dist'),{index:false,maxAge:'1h'}));
-  app.get(['/', '/admin', '/admin/preview'],async(req,res)=>res.type('html').send(metadata(await readFile(path.join(root,'dist/index.html'),'utf8'),req)));
+  app.get(['/', '/admin', '/admin/preview', '/:username'],async(req,res)=>res.type('html').send(metadata(await readFile(path.join(root,'dist/index.html'),'utf8'),req)));
 } else {
   const {createServer} = await import('vite'); const vite = await createServer({server:{middlewareMode:true,hmr:{port:Number(process.env.PORT||3000)+21678}},appType:'custom'});
   app.use(vite.middlewares);
-  app.get(['/', '/admin', '/admin/preview'],async(req,res)=> { const html = await vite.transformIndexHtml(req.originalUrl,await readFile(path.join(root,'index.html'),'utf8')); res.type('html').send(metadata(html,req)); });
+  app.get(['/', '/admin', '/admin/preview', '/:username'],async(req,res)=> { const html = await vite.transformIndexHtml(req.originalUrl,await readFile(path.join(root,'index.html'),'utf8')); res.type('html').send(metadata(html,req)); });
 }
 app.use((_req,res)=>res.status(404).type('text').send('Página não encontrada.'));
 app.use((err,_req,res,_next)=>{ console.error(err.message); res.status(err instanceof multer.MulterError ? 400 : err.status || 500).json({error: err instanceof multer.MulterError ? 'Arquivo inválido ou maior que 8 MB.' : 'Não foi possível concluir a solicitação.'}); });
