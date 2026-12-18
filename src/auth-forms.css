@@ -6,7 +6,7 @@
   display: grid;
   place-items: center;
   padding: clamp(4.25rem, 10vh, 7rem) 1rem 2rem;
-  background: radial-gradient(ellipse at 50% 6%, #242427 0%, #111113 44%, #080809 83%);
+  background: var(--dwya-atmosphere) var(--dwya-canvas);
 }
 .auth-panel { width: min(100%, 29rem); }
 .auth-card {
