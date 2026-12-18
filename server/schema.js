@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const icons = ['instagram', 'github', 'linkedin', 'youtube', 'twitter', 'mail', 'globe', 'figma', 'music', 'dribbble', 'link', 'coffee', 'twitch', 'discord', 'spotify', 'applemusic'];
 const text = (max) => z.string().trim().max(max);
 const image = z.string().max(200).refine(v => v === '' || /^\/(uploads\/[a-f0-9-]+\.webp|images\/[a-z-]+\.(webp|svg)|media\/[a-f0-9-]+\/[a-f0-9-]+\.webp)$/.test(v), 'Selecione uma imagem enviada ao servidor.');
-const color = z.string().regex(/^#[\da-fA-F]{6}$/, 'Cor inválida.');
+const color = z.string().regex(/^#[\da-fA-F]{6}(?:[\da-fA-F]{2})?$/, 'Cor inválida.');
 const number = (min, max) => z.number().min(min).max(max);
 export const usernameSchema = text(40).toLowerCase().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).refine(v=>!['admin','api','media','assets','images','fonts','login','signin','logout','signup','perfil','profile'].includes(v),'Nome de usuário reservado.');
 export const profileSchema = z.object({

@@ -102,6 +102,24 @@ test('uploads produce a real, persistent optimized WebP',async()=>{
  const res=await request('/api/profile-settings/upload?kind=avatar',{method:'POST',headers:headers(),body});assert.equal(res.status,200);const {url}=await res.json();assert.match(url,/^\/uploads\/[\da-f-]+\.webp$/);
  const image=await fetch(origin+url);assert.equal(image.status,200);assert.match(image.headers.get('content-type'),/image\/webp/);assert.ok((await readFile(path.join(directory,url))).length>100);
 });
+test('color opacity survives validation, draft storage and publication',async()=>{
+ const profile=structuredClone(initialProfile);
+ profile.appearance.background='#22222280';
+ profile.appearance.lightBackground='#E9E9E900';
+ profile.appearance.accent='#FFFFFFA0';
+ const bad=structuredClone(profile);
+ bad.appearance.background='#123456xx';
+ assert.equal((await request('/api/profile-settings',{method:'PUT',headers:headers(),body:JSON.stringify(bad)})).status,400);
+ assert.equal((await request('/api/profile-settings',{method:'PUT',headers:headers(),body:JSON.stringify(profile)})).status,200);
+ const draft=await (await request('/api/profile-settings',{headers:headers()})).json();
+ assert.equal(draft.profile.appearance.background,'#22222280');
+ assert.equal(draft.publishedUsername,initialProfile.username);
+ assert.equal((await request('/api/profile-settings/publish',{method:'POST',headers:headers()})).status,200);
+ const published=await (await request('/api/profiles/'+initialProfile.username)).json();
+ assert.equal(published.profile.appearance.lightBackground,'#E9E9E900');
+ assert.equal(published.profile.appearance.accent,'#FFFFFFA0');
+});
+
 test('publishing makes the saved draft public and updates metadata',async()=>{
  const profile=structuredClone(initialProfile);profile.name='Ana $& Lia';profile.seo.title='Título atualizado';profile.links[0].visible=false;
  await request('/api/profile-settings',{method:'PUT',headers:headers(),body:JSON.stringify(profile)});

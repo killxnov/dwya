@@ -13,7 +13,7 @@ export default function Profile({profile,preview=false}) {
   const initials=profile.name.split(' ').map(p=>p[0]).slice(0,2).join('');
   const visible=profile.links.filter(l=>l.visible);
   const socialNames=new Set(['instagram','github','linkedin','youtube','twitter','dribbble','figma','music','twitch','discord','spotify','applemusic']);
-  return <div className={`profile-page ${preview?'is-preview':''}`} data-theme={activeTheme} style={{'--page-bg':activeTheme==='dark'?a.background:a.lightBackground,'--accent':a.accent,'--glass-alpha':a.glass/400,'--glass-blur':`${a.blur}px`,'--banner-position':`${a.bannerDesktop}%`,'--banner-mobile':`${a.bannerMobile}%`,'--gradient':a.gradient/100}}>
+  return <div className={`profile-page ${preview?'is-preview':''}`} data-theme={activeTheme} style={{'--profile-canvas':activeTheme==='dark'?'#151515':'#f2f2f2','--page-bg':activeTheme==='dark'?a.background:a.lightBackground,'--accent':a.accent,'--glass-alpha':a.glass/400,'--glass-blur':`${a.blur}px`,'--banner-position':`${a.bannerDesktop}%`,'--banner-mobile':`${a.bannerMobile}%`,'--gradient':a.gradient/100}}>
     <a className="skip-link" href="#profile-content">Pular para o conteúdo</a>
     <div className="landscape" aria-hidden="true">{a.banner&&<img src={a.banner} alt="" fetchPriority="high"/>}<div className="landscape-shade"/></div>
     <Particles settings={a}/>

@@ -53,7 +53,10 @@ app.post('/api/login', rateLimit({ windowMs: 15 * 60000, limit: 20, standardHead
 app.get('/api/me', auth, (req,res) => res.json({ csrf: req.session.csrf }));
 app.post('/api/logout', auth, sameOrigin, csrf, (req,res) => { db.prepare('DELETE FROM sessions WHERE token=?').run(req.session.token); res.clearCookie(cookieName,cookieAttributes).json({ ok:true }); });
 app.get('/api/admin/overview', auth, (_req,res) => res.json({registrationEnabled:false,projectMode:'local'}));
-app.get('/api/profile-settings', auth, (_req,res) => res.json({...readProfile(true),canDeleteAccount:false,canAdministerSite:true}));
+app.get('/api/profile-settings', auth, (_req,res) => {
+  const draft=readProfile(true),published=readProfile();
+  res.json({...draft,publishedAt:published.updatedAt,publishedUsername:published.profile.username,canDeleteAccount:false,canAdministerSite:true});
+});
 app.put('/api/profile-settings', auth, sameOrigin, csrf, (req,res) => {
   const parsed = profileSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join(' • ') });

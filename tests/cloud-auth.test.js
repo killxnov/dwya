@@ -97,6 +97,12 @@ before(async () => {
       signOutScope = target.searchParams.get('scope');
       return signOutStatus === 204 ? new Response(null, { status: 204 }) : Response.json({ message: 'mock outage' }, { status: signOutStatus });
     }
+    if (target.pathname === '/rest/v1/profiles') {
+      const user=fixtureUser(init);
+      assert.equal(target.searchParams.get('owner_id'),`eq.${user.id}`);
+      assert.equal(target.searchParams.get('select'),'username,updated_at');
+      return Response.json(user.id===siteAdminId?[{username:'public-admin',updated_at:'2026-01-02T00:00:00Z'}]:[]);
+    }
     if (target.pathname === '/rest/v1/profile_drafts') {
       const user=fixtureUser(init);
       assert.equal(target.searchParams.get('owner_id'),`eq.${user.id}`);
@@ -302,6 +308,8 @@ test('authenticated users open only their own profile settings, not through lega
   assert.equal(response.status,200);
   const data=await response.json();
   assert.equal(data.profile.username,'fixture-owner');
+  assert.equal(data.publishedUsername,null);
+  assert.equal(data.publishedAt,null);
   assert.equal(data.canDeleteAccount,true);
   const legacy=await realFetch(url+'/api/admin/profile',{headers:{Cookie:profileOwner.Cookie}});
   assert.equal(legacy.status,404);
@@ -311,7 +319,11 @@ test('site administrator is protected from self-deletion',async()=>{
   const admin=await fixtureBrowserSession(mockSiteAdmin);
   const settings=await profileSettings(admin.Cookie);
   assert.equal(settings.status,200);
-  assert.equal((await settings.json()).canDeleteAccount,false);
+  const profile=await settings.json();
+  assert.equal(profile.canDeleteAccount,false);
+  assert.equal(profile.profile.username,'site-admin');
+  assert.equal(profile.publishedUsername,'public-admin');
+  assert.equal(profile.publishedAt,'2026-01-02T00:00:00Z');
   const beforeCalls=destructiveCalls.length, beforeTokens=tokenRequests;
   assert.equal((await deleteAccount(admin)).status,403);
   assert.equal(destructiveCalls.length,beforeCalls);

@@ -168,7 +168,15 @@ app.delete('/api/profile-settings/account',origin,auth,csrf,async(req,res)=>{
  for(const kind of kinds)res.clearCookie(prefix+kind,cookieAttributes);
  return res.json({ok:true});
 });
-app.get('/api/profile-settings',auth,async(req,res)=>{const {data,error}=await req.supabase.from('profile_drafts').select('draft,updated_at').eq('owner_id',req.user.id).single();if(error)throw error;res.json({profile:data.draft,updatedAt:data.updated_at,canDeleteAccount:Boolean(serviceKey&&!isSiteAdmin(req.user)),canAdministerSite:isSiteAdmin(req.user)});});
+app.get('/api/profile-settings',auth,async(req,res)=>{
+ const [draft,published]=await Promise.all([
+  req.supabase.from('profile_drafts').select('draft,updated_at').eq('owner_id',req.user.id).single(),
+  req.supabase.from('profiles').select('username,updated_at').eq('owner_id',req.user.id).maybeSingle()
+ ]);
+ if(draft.error)throw draft.error;
+ if(published.error)throw published.error;
+ res.json({profile:draft.data.draft,updatedAt:draft.data.updated_at,publishedAt:published.data?.updated_at??null,publishedUsername:published.data?.username??null,canDeleteAccount:Boolean(serviceKey&&!isSiteAdmin(req.user)),canAdministerSite:isSiteAdmin(req.user)});
+});
 app.put('/api/profile-settings',origin,auth,csrf,async(req,res)=>{const parsed=profileSchema.safeParse(req.body);if(!parsed.success)return res.status(400).json({error:parsed.error.issues.map(i=>`${i.path.join('.')}: ${i.message}`).join(' • ')});const {error}=await req.supabase.from('profile_drafts').update({draft:parsed.data}).eq('owner_id',req.user.id);if(error)throw error;res.json({ok:true});});
 app.post('/api/profile-settings/publish',origin,auth,csrf,async(req,res)=>{const {data,error}=await req.supabase.rpc('publish_profile');if(error){if(error.code==='23505')return res.status(409).json({error:'Este nome de usuário já está em uso.'});throw error;}res.json({ok:true,updatedAt:data});});
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:4*1024*1024,files:1,fields:0},fileFilter:(_req,file,cb)=>cb(null,['image/jpeg','image/png','image/webp','image/avif'].includes(file.mimetype))});
