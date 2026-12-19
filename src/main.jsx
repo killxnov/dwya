@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import CornerNav from './CornerNav';
+import HomeGlow from './HomeGlow';
 import Profile from './Profile';
 import { api } from './api';
 import './styles.css';
@@ -29,6 +30,7 @@ function Home(){
   return ()=>{controller.abort();window.removeEventListener('pageshow',restore);};
  },[]);
  return <main className="dwya-home">
+  <HomeGlow/>
   <CornerNav align="end" href={signedIn?'/perfil':'/login'}>{signedIn?'Perfil':'Login'}</CornerNav>
   <h1>dwya</h1>
  </main>;

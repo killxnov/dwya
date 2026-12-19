@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { ArrowRight, CircleAlert, Eye, EyeOff, Loader2 } from 'lucide-react';
 import CornerNav from './CornerNav';
+import HomeGlow from './HomeGlow';
 import './auth-forms.css';
 
 export function AuthShell({ title, description, children, footer }) {
   return (
     <div className="auth-screen" data-theme="dark">
+      <HomeGlow/>
       <CornerNav href="/">Início</CornerNav>
       <main className="auth-panel" aria-labelledby="auth-title">
         <div className="auth-card">

@@ -10,24 +10,7 @@
   isolation: isolate;
   overflow: clip;
 }
-.auth-screen::before {
-  content: '';
-  position: absolute;
-  inset: -8%;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse 43% 49% at 32% 26%, var(--dwya-glow), transparent 100%),
-    radial-gradient(ellipse 38% 40% at 76% 73%, var(--dwya-glow), transparent 100%);
-  animation: auth-ambient-drift 20s ease-in-out infinite alternate;
-}
-@keyframes auth-ambient-drift {
-  from { transform: translate3d(-4%, -2%, 0); opacity: .78; }
-  to { transform: translate3d(4%, 3%, 0); opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .auth-screen::before { animation: none; }
-}
+.auth-screen > .home-glow { opacity: .58; }
 .auth-panel { width: min(100%, 29rem); }
 .auth-card {
   padding: clamp(1.4rem, 6vw, 2.5rem);
