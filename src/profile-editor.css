@@ -202,14 +202,6 @@ input[type="range"]:disabled {
   padding-block: 10px;
   border-radius: 9px;
 }
-.admin-layout.profile-editor .sidebar-bottom :is(a, button) > span {
-  text-decoration: underline;
-  text-decoration-color: transparent;
-  text-underline-offset: .26em;
-}
-.admin-layout.profile-editor .sidebar-bottom :is(a, button):focus-visible > span {
-  text-decoration-color: #ffffff65;
-}
 .admin-layout.profile-editor .sidebar-bottom .nav-direction { margin-inline-start: auto; opacity: .65; }
 .admin-layout.profile-editor .admin-sidebar nav button[aria-current="page"],
 .admin-layout.profile-editor .admin-sidebar nav button[aria-current="true"] {
@@ -226,7 +218,7 @@ input[type="range"]:disabled {
 .admin-layout.profile-editor .icon-picker button,
 .admin-layout.profile-editor .sidebar-bottom svg,
 .admin-layout.profile-editor .admin-header-actions svg {
-  transition: color 150ms ease-out, border-color 150ms ease-out, background-color 150ms ease-out, text-decoration-color 150ms ease-out, transform 150ms ease-out;
+  transition: color 150ms ease-out, border-color 150ms ease-out, background-color 150ms ease-out, transform 150ms ease-out;
 }
 @media (hover: hover) {
   .admin-layout.profile-editor .effect-selector button:hover:not(:disabled),
@@ -239,9 +231,6 @@ input[type="range"]:disabled {
   .admin-layout.profile-editor .sidebar-bottom :is(a, button):hover,
   .admin-layout.profile-editor .admin-header-actions button:not(:disabled):hover { color: #f4f4f6; }
   .admin-layout.profile-editor .sidebar-bottom :is(a, button):hover { background-color: #ffffff08; }
-  .admin-layout.profile-editor .sidebar-bottom :is(a, button):hover > span {
-    text-decoration-color: #ffffff65;
-  }
   @media (prefers-reduced-motion: no-preference) {
     .admin-layout.profile-editor .sidebar-bottom :is(a, button):hover :is(.nav-direction, span),
     .admin-layout.profile-editor .admin-header-actions button:not(:disabled):hover .lucide-arrow-right { transform: translateX(3px); }

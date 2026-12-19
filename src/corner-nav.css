@@ -22,25 +22,16 @@
   text-decoration: none;
 }
 .corner-nav-link { transition: color 150ms ease-out; }
-.corner-nav-link > span {
-  text-decoration: underline;
-  text-decoration-color: transparent;
-  text-decoration-thickness: 1px;
-  text-underline-offset: .26em;
-  transition: text-decoration-color 150ms ease-out, transform 150ms ease-out;
-}
 .corner-nav-link { --arrow-nudge: -3px; }
 .corner-nav[data-align="end"] .corner-nav-link { --arrow-nudge: 3px; }
-.corner-nav-link > svg { transition: transform 150ms ease-out; }
+.corner-nav-link > :is(span, svg) { transition: transform 150ms ease-out; }
 @media (hover: hover) {
   .corner-nav-link:hover { color: var(--corner-nav-active, #f5f5f6); }
-  .corner-nav-link:hover > span { text-decoration-color: var(--corner-nav-underline, #ffffff65); }
   @media (prefers-reduced-motion: no-preference) {
     .corner-nav-link:hover > :is(span, svg) { transform: translateX(var(--arrow-nudge)); }
   }
 }
 .corner-nav-link:focus-visible { color: var(--corner-nav-active, #f5f5f6); }
-.corner-nav-link:focus-visible > span { text-decoration-color: var(--corner-nav-underline, #ffffff65); }
 @media (prefers-reduced-motion: reduce) {
   .corner-nav-link, .corner-nav-link > :is(span, svg) { transition: none; }
 }
@@ -51,6 +42,5 @@
 .profile-page[data-theme='light'] > .corner-nav {
   --corner-nav-color: #414145;
   --corner-nav-active: #161619;
-  --corner-nav-underline: #16161980;
   --corner-nav-outline: #222228;
 }
