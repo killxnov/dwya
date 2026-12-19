@@ -163,10 +163,14 @@ input[type="range"]:disabled {
 }
 .admin-layout.profile-editor .effect-selector button > span {
   min-width: 0;
+  height: auto;
+  line-height: 1.25;
   color: inherit;
   font-size: inherit;
   text-align: center;
 }
+.admin-layout.profile-editor .effect-selector { gap: 10px; }
+.admin-layout.profile-editor .effect-selector button { min-height: 48px; }
 .admin-layout.profile-editor .effect-selector button > svg { width: 18px; height: 18px; }
 .admin-layout.profile-editor .effect-selector button[aria-pressed="true"],
 .admin-layout.profile-editor .theme-options button[aria-pressed="true"] {
@@ -255,7 +259,7 @@ input[type="range"]:disabled {
   }
   .admin-layout.profile-editor .admin-main { padding-top: 23px; }
   .admin-layout.profile-editor .section-intro { margin-bottom: 20px; }
-  .admin-layout.profile-editor .effect-selector { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-layout.profile-editor .effect-selector { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .admin-layout.profile-editor .sidebar-bottom a,
   .admin-layout.profile-editor .sidebar-bottom button { position: relative; padding: 6px; min-height: 32px; }
   .admin-layout.profile-editor .sidebar-bottom .nav-direction { display: none; }
