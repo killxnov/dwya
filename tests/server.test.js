@@ -102,6 +102,23 @@ test('uploads produce a real, persistent optimized WebP',async()=>{
  const res=await request('/api/profile-settings/upload?kind=avatar',{method:'POST',headers:headers(),body});assert.equal(res.status,200);const {url}=await res.json();assert.match(url,/^\/uploads\/[\da-f-]+\.webp$/);
  const image=await fetch(origin+url);assert.equal(image.status,200);assert.match(image.headers.get('content-type'),/image\/webp/);assert.ok((await readFile(path.join(directory,url))).length>100);
 });
+test('Liquid Glass is optional and keeps its settings when disabled',async()=>{
+ const endpoint='/api/profile-settings';
+ const fixture=structuredClone(initialProfile);
+ delete fixture.appearance.liquidGlass;
+ assert.equal((await request(endpoint,{method:'PUT',headers:headers(),body:JSON.stringify(fixture)})).status,200);
+ const legacy=await (await request(endpoint,{headers:headers()})).json();
+ assert.equal(legacy.profile.appearance.liquidGlass,true);
+ fixture.appearance.liquidGlass='false';
+ assert.equal((await request(endpoint,{method:'PUT',headers:headers(),body:JSON.stringify(fixture)})).status,400);
+ Object.assign(fixture.appearance,{liquidGlass:false,glass:73,blur:31});
+ assert.equal((await request(endpoint,{method:'PUT',headers:headers(),body:JSON.stringify(fixture)})).status,200);
+ assert.equal((await request(endpoint+'/publish',{method:'POST',headers:headers()})).status,200);
+ const published=await (await request('/api/profiles/'+fixture.username)).json();
+ const {liquidGlass,glass,blur}=published.profile.appearance;
+ assert.deepEqual({liquidGlass,glass,blur},{liquidGlass:false,glass:73,blur:31});
+});
+
 test('color opacity survives validation, draft storage and publication',async()=>{
  const profile=structuredClone(initialProfile);
  profile.appearance.background='#22222280';

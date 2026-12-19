@@ -3,10 +3,19 @@
 }
 
 .glass-preview-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .35rem 1rem;
   margin-bottom: .65rem;
   color: var(--muted, #aaa);
   font-size: .8rem;
   letter-spacing: .01em;
+}
+
+.glass-preview-caption span {
+  color: var(--text, #ededed);
 }
 
 .glass-preview-stage {
@@ -106,11 +115,15 @@
   pointer-events: none;
 }
 
-.glass-preview-stage[data-theme='light'] .social-card {
+.glass-preview-stage[data-theme='light'][data-profile-surface='glass'] .social-card {
   background: linear-gradient(125deg, rgba(20,20,20,calc(var(--glass-alpha) + .035)), rgba(20,20,20,calc(var(--glass-alpha) * .35)));
 }
 
 @media (max-width: 700px) {
   .glass-preview-banner { object-position: 50% var(--preview-mobile-position, 48%); }
-  .glass-preview-stage { padding-inline: .65rem; }
+  .glass-preview-caption span {
+  color: var(--text, #ededed);
+}
+
+.glass-preview-stage { padding-inline: .65rem; }
 }

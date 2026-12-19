@@ -1,0 +1,50 @@
+/* An opaque finish keeps controls legible on both flat colors and banners. */
+:is(.profile-page, .glass-preview-stage)[data-profile-surface='matte'] {
+  --matte-surface: #191919;
+  --matte-raised: #252525;
+  --matte-border: #3c3c3c;
+  --matte-active-border: #686868;
+  --matte-text: #efefef;
+}
+
+:is(.profile-page, .glass-preview-stage)[data-profile-surface='matte'][data-theme='light'] {
+  --matte-surface: #ebebeb;
+  --matte-raised: #f7f7f7;
+  --matte-border: #c9c9c9;
+  --matte-active-border: #909090;
+  --matte-text: #232323;
+}
+
+:is(.profile-page, .glass-preview-stage)[data-profile-surface='matte'] :is(.social-card, .site-header .icon-button) {
+  background: var(--matte-surface);
+  border: 1px solid var(--matte-border);
+  color: var(--matte-text);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.profile-page[data-profile-surface='matte'] :is(.social-card, .site-header .icon-button):is(:hover, :focus-visible) {
+  background: var(--matte-raised);
+  border-color: var(--matte-active-border);
+  box-shadow: none;
+}
+
+.profile-page[data-profile-surface='matte'] .social-card .social-icon {
+  background: transparent;
+}
+
+.profile-page[data-profile-surface='matte'] .social-card[data-link-name]::after {
+  background: var(--matte-raised);
+  border-color: var(--matte-border);
+  color: var(--matte-text);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-page[data-profile-surface='matte'] :is(.social-card, .site-header .icon-button) {
+    transition: none;
+  }
+}
