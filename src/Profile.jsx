@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Moon, Sun, Check, MapPin } from 'lucide-react';
 import ProfileLink from './ProfileLink';
+import { getProfileButtonFinish } from './profile-button-finish.js';
 import Particles from './Particles';
 import CornerNav from './CornerNav';
 
@@ -8,13 +9,14 @@ import CornerNav from './CornerNav';
 export default function Profile({profile,preview=false}) {
   const [theme,setTheme]=useState(()=>{try{return localStorage.getItem('primordial-theme')||profile.appearance.defaultTheme;}catch{return profile.appearance.defaultTheme;}});
   const a=profile.appearance;
-  const glassEnabled=a.liquidGlass!==false;
+  const buttonFinish=getProfileButtonFinish(a);
+  const glassEnabled=buttonFinish==='glass';
   const activeTheme=preview?a.defaultTheme:theme;
   useEffect(()=>{if(!preview) {document.documentElement.dataset.theme=activeTheme;document.title=profile.name;}},[activeTheme,profile.name,preview]);
   function toggle(){const next=theme==='dark'?'light':'dark';setTheme(next);try{localStorage.setItem('primordial-theme',next);}catch{}}
   const initials=profile.name.split(' ').map(p=>p[0]).slice(0,2).join('');
   const visible=profile.links.filter(l=>l.visible);
-  return <div className={`profile-page ${preview?'is-preview':''}`} data-theme={activeTheme} data-profile-surface={glassEnabled?'glass':'matte'} style={{'--profile-canvas':activeTheme==='dark'?'#151515':'#f2f2f2','--page-bg':activeTheme==='dark'?a.background:a.lightBackground,'--accent':a.accent,'--glass-alpha':a.glass/400,'--glass-blur':`${a.blur}px`,'--banner-position':`${a.bannerDesktop}%`,'--banner-mobile':`${a.bannerMobile}%`,'--gradient':a.gradient/100}}>
+  return <div className={`profile-page ${preview?'is-preview':''}`} data-theme={activeTheme} data-profile-surface={buttonFinish} style={{'--profile-canvas':activeTheme==='dark'?'#151515':'#f2f2f2','--page-bg':activeTheme==='dark'?a.background:a.lightBackground,'--accent':a.accent,'--glass-alpha':a.glass/400,'--glass-blur':`${a.blur}px`,'--banner-position':`${a.bannerDesktop}%`,'--banner-mobile':`${a.bannerMobile}%`,'--gradient':a.gradient/100}}>
     <a className="skip-link" href="#profile-content">Pular para o conteúdo</a>
     <div className="landscape" aria-hidden="true">{a.banner&&<img src={a.banner} alt="" fetchPriority="high"/>}<div className="landscape-shade"/></div>
     <Particles settings={a}/>

@@ -1,4 +1,5 @@
 import ProfileLink from './ProfileLink';
+import { getProfileButtonFinish } from './profile-button-finish.js';
 import './glass-preview.css';
 
 const SAMPLE_LINKS = [
@@ -21,19 +22,20 @@ export default function GlassPreview({ appearance, links = [] }) {
     gradient,
   } = appearance;
   const isLight = defaultTheme === 'light';
-  const glassEnabled = appearance.liquidGlass !== false;
+  const buttonFinish = getProfileButtonFinish(appearance);
+  const glassEnabled = buttonFinish === 'glass';
   const visible = links.filter(link => link.visible);
   const samples = visible.length ? visible : SAMPLE_LINKS;
 
   return (
     <figure className="glass-preview">
       <figcaption className="glass-preview-caption">
-        Prévia ao vivo <span>{glassEnabled ? 'Liquid glass' : 'Acabamento fosco'}</span>
+        Prévia ao vivo <span>{glassEnabled ? 'Liquid glass' : buttonFinish === 'metal' ? 'Metal líquido' : 'Acabamento fosco'}</span>
       </figcaption>
       <div
         className="glass-preview-stage"
         data-theme={isLight ? 'light' : 'dark'}
-        data-profile-surface={glassEnabled ? 'glass' : 'matte'}
+        data-profile-surface={buttonFinish}
         aria-hidden="true"
         style={{
           '--preview-bg': isLight ? lightBackground : background,

@@ -115,3 +115,70 @@
 .profile-page[data-profile-surface] .profile-link-grid > .social-card:is(:hover, :focus-visible) {
   transform: none;
 }
+
+/* Fixed chrome: sharp highlights from an opaque surface, not from glass blur. */
+[data-profile-surface='metal'] {
+  --metal-face: linear-gradient(146deg, #535353 0%, #303030 24%, #242424 45%, #3e3e3e 51%, #252525 63%, #181818 84%, #303030 100%);
+  --metal-edge: #717171;
+  --metal-active-edge: #aaa;
+  --metal-rim: #ffffff36;
+  --metal-return: #0009;
+  --metal-text: #f8f8f8;
+  --metal-secondary: #e1e1e1;
+  --metal-tooltip: #252525;
+}
+
+[data-profile-surface='metal'][data-theme='light'] {
+  --metal-face: linear-gradient(146deg, #fff 0%, #e5e5e5 24%, #c8c8c8 45%, #f5f5f5 51%, #cecece 63%, #b6b6b6 84%, #ededed 100%);
+  --metal-edge: #8a8a8a;
+  --metal-active-edge: #535353;
+  --metal-rim: #fffe;
+  --metal-return: #3d3d3d40;
+  --metal-text: #191919;
+  --metal-secondary: #303030;
+  --metal-tooltip: #ededed;
+}
+
+[data-profile-surface='metal'] :is(.profile-link-grid > .social-card, .site-header .icon-button) {
+  background: var(--metal-face);
+  border: 1px solid var(--metal-edge);
+  color: var(--metal-text);
+  box-shadow: inset 0 1px 0 var(--metal-rim), inset 0 -1px 0 var(--metal-return), 0 3px 9px #0002;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-profile-surface='metal'] .profile-link-grid .social-icon {
+  background: transparent;
+  border-color: transparent;
+  color: var(--metal-text);
+}
+
+[data-profile-surface='metal'] .profile-link-grid :is(.social-copy p, .featured-eyebrow, .featured-cta, .card-arrow) {
+  color: var(--metal-secondary);
+}
+
+.profile-page[data-profile-surface='metal'] :is(.profile-link-grid > .social-card, .site-header .icon-button):is(:hover, :focus-visible) {
+  border-color: var(--metal-active-edge);
+}
+
+.profile-page[data-profile-surface='metal'] .social-card[data-link-name]::after {
+  background: var(--metal-tooltip);
+  border-color: var(--metal-edge);
+  color: var(--metal-text);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-page[data-profile-surface='metal'] :is(.profile-link-grid > .social-card, .site-header .icon-button, .card-arrow),
+  .profile-page[data-profile-surface='metal'] .social-card[data-link-name]::after {
+    transition: none;
+    animation: none;
+  }
+
+  .profile-page[data-profile-surface='metal'] .social-card:hover .card-arrow {
+    transform: none;
+  }
+}

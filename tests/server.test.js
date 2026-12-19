@@ -119,6 +119,18 @@ test('Liquid Glass is optional and keeps its settings when disabled',async()=>{
  assert.deepEqual({liquidGlass,glass,blur},{liquidGlass:false,glass:73,blur:31});
 });
 
+test('liquid metal persists as a fixed finish without losing saved glass settings',async()=>{
+ const endpoint='/api/profile-settings';
+ const fixture=structuredClone(initialProfile);
+ Object.assign(fixture.appearance,{buttonFinish:'paint',glass:73,blur:22});
+ assert.equal((await request(endpoint,{method:'PUT',headers:headers(),body:JSON.stringify(fixture)})).status,400);
+ fixture.appearance.buttonFinish='metal';
+ assert.equal((await request(endpoint,{method:'PUT',headers:headers(),body:JSON.stringify(fixture)})).status,200);
+ assert.equal((await request(endpoint+'/publish',{method:'POST',headers:headers()})).status,200);
+ const {profile}=await (await request('/api/profiles/'+fixture.username)).json();
+ assert.deepEqual([profile.appearance.buttonFinish,profile.appearance.glass,profile.appearance.blur],['metal',73,22]);
+});
+
 test('color opacity survives validation, draft storage and publication',async()=>{
  const profile=structuredClone(initialProfile);
  profile.appearance.background='#22222280';

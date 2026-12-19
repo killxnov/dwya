@@ -417,18 +417,15 @@ input[type="range"]:disabled {
   }
 }
 
-.admin-layout.profile-editor .glass-style-section > .toggle-field {
-  margin-bottom: 14px;
+.admin-layout.profile-editor .glass-style-section .finish-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.admin-layout.profile-editor .glass-style-section > .toggle-field .toggle {
-  background: #2d2d32;
-}
-.admin-layout.profile-editor .glass-style-section > .toggle-field input:checked + .toggle {
-  background: #777781;
-}
-@media (prefers-reduced-motion: reduce) {
-  .admin-layout.profile-editor .glass-style-section .toggle,
-  .admin-layout.profile-editor .glass-style-section .toggle::after {
-    transition: none;
+@media (max-width: 460px) {
+  .admin-layout.profile-editor .glass-style-section .finish-options button {
+    flex-direction: column;
+    gap: 5px;
+    padding-inline: 5px;
+    min-height: 60px;
+    text-align: center;
   }
 }
