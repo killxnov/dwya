@@ -1,0 +1,63 @@
+.profile-toast-slot {
+  position: fixed;
+  inset-inline-end: max(1.25rem, env(safe-area-inset-right));
+  inset-block-end: max(1.25rem, env(safe-area-inset-bottom));
+  width: min(22rem, calc(100vw - 2.5rem));
+  z-index: 70;
+  pointer-events: none;
+}
+.profile-toast {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.125rem minmax(0, 1fr);
+  align-items: start;
+  gap: .75rem;
+  padding: .85rem 3rem .85rem .85rem;
+  border: 1px solid #39393d;
+  border-radius: 1rem;
+  background: #18181a;
+  color: #f3f3f4;
+  box-shadow: 0 12px 32px #0008, inset 0 1px #ffffff09;
+  animation: profile-toast-enter 180ms ease-out both;
+  pointer-events: auto;
+}
+.profile-toast-slot[aria-hidden='true'] .profile-toast { pointer-events: none; padding-inline-end: .85rem; }
+.profile-toast-icon {
+  display: grid;
+  place-items: center;
+  width: 2.125rem;
+  height: 2.125rem;
+  border-radius: .675rem;
+  background: #2a2e2a;
+  color: #bde0c2;
+}
+.profile-toast[data-kind='error'] .profile-toast-icon { background: #382426; color: #ffbabe; }
+.profile-toast-copy { display: grid; gap: .22rem; overflow-wrap: anywhere; }
+.profile-toast-copy strong { font-size: .91rem; line-height: 1.36; font-weight: 650; }
+.profile-toast-copy span { color: #c1c1c7; font-size: .82rem; line-height: 1.44; }
+.profile-toast-close {
+  position: absolute;
+  inset: .48rem .48rem auto auto;
+  display: grid;
+  place-items: center;
+  width: 2.65rem;
+  height: 2.65rem;
+  border-radius: .7rem;
+  color: #c1c1c7;
+  pointer-events: auto;
+}
+.profile-toast-close:hover { background: #2b2b2e; color: #fff; }
+@keyframes profile-toast-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (max-width: 520px) {
+  .profile-toast-slot {
+    inset-inline-end: max(.75rem, env(safe-area-inset-right));
+    inset-block-end: calc(.75rem + env(safe-area-inset-bottom));
+    width: min(22rem, calc(100vw - 1.5rem));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .profile-toast { animation: none; }
+}
