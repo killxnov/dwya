@@ -77,53 +77,13 @@
     repeating-linear-gradient(128deg, transparent 0 16px, color-mix(in srgb, var(--preview-line) 8%, transparent) 16px 17px, transparent 17px 29px);
 }
 
-.glass-preview-stage .glass-preview-samples {
+.glass-preview-samples {
   position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: .65rem;
-}
-
-.glass-preview-stage .glass-preview-samples > .glass-preview-pill {
-  flex: 0 1 auto;
-  width: auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: .6rem;
-  min-height: 2.9rem;
-  padding: 0 .85rem;
-  white-space: nowrap;
-  font-size: .9rem;
-}
-
-.glass-preview-pill .glass-preview-arrow {
-  color: var(--preview-accent, currentColor);
-}
-
-.glass-preview-samples > .social-card.round-social,
-.glass-preview-samples > .social-card.round-social:last-child:nth-child(odd) {
-  flex-basis: 2.9rem;
-  width: 2.9rem;
-  height: 2.9rem;
-  min-height: 2.9rem;
-}
-
-.glass-preview-stage .glass-preview-samples > .social-card {
+  width: 100%;
   pointer-events: none;
-}
-
-.glass-preview-stage[data-theme='light'][data-profile-surface='glass'] .social-card {
-  background: linear-gradient(125deg, rgba(20,20,20,calc(var(--glass-alpha) + .035)), rgba(20,20,20,calc(var(--glass-alpha) * .35)));
 }
 
 @media (max-width: 700px) {
   .glass-preview-banner { object-position: 50% var(--preview-mobile-position, 48%); }
-  .glass-preview-caption span {
-  color: var(--text, #ededed);
-}
-
-.glass-preview-stage { padding-inline: .65rem; }
+  .glass-preview-stage { padding-inline: .65rem; }
 }

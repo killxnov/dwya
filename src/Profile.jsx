@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Moon, Sun, Check, MapPin, ArrowUpRight, ArrowRight } from 'lucide-react';
-import { SocialIcon } from './icons';
+import { Moon, Sun, Check, MapPin } from 'lucide-react';
+import ProfileLink from './ProfileLink';
 import Particles from './Particles';
 import CornerNav from './CornerNav';
-import './profile-controls.css';
+
 
 export default function Profile({profile,preview=false}) {
   const [theme,setTheme]=useState(()=>{try{return localStorage.getItem('primordial-theme')||profile.appearance.defaultTheme;}catch{return profile.appearance.defaultTheme;}});
@@ -14,7 +14,6 @@ export default function Profile({profile,preview=false}) {
   function toggle(){const next=theme==='dark'?'light':'dark';setTheme(next);try{localStorage.setItem('primordial-theme',next);}catch{}}
   const initials=profile.name.split(' ').map(p=>p[0]).slice(0,2).join('');
   const visible=profile.links.filter(l=>l.visible);
-  const socialNames=new Set(['instagram','github','linkedin','youtube','twitter','dribbble','figma','music','twitch','discord','spotify','applemusic']);
   return <div className={`profile-page ${preview?'is-preview':''}`} data-theme={activeTheme} data-profile-surface={glassEnabled?'glass':'matte'} style={{'--profile-canvas':activeTheme==='dark'?'#151515':'#f2f2f2','--page-bg':activeTheme==='dark'?a.background:a.lightBackground,'--accent':a.accent,'--glass-alpha':a.glass/400,'--glass-blur':`${a.blur}px`,'--banner-position':`${a.bannerDesktop}%`,'--banner-mobile':`${a.bannerMobile}%`,'--gradient':a.gradient/100}}>
     <a className="skip-link" href="#profile-content">Pular para o conteúdo</a>
     <div className="landscape" aria-hidden="true">{a.banner&&<img src={a.banner} alt="" fetchPriority="high"/>}<div className="landscape-shade"/></div>
@@ -27,9 +26,7 @@ export default function Profile({profile,preview=false}) {
         <div className="profile-details">{profile.location&&<span><MapPin size={13}/>{profile.location}</span>}{profile.location&&profile.available&&<i/>}{profile.available&&<span><b className="status-dot"/>{profile.availability}</span>}</div>
       </section>
       <section className="connections" aria-label="Redes sociais e links">
-        <div className="links-grid">{visible.map(link=><a data-link-name={link.title} className={`social-card ${glassEnabled?'glass':''} ${link.featured?'featured-card':socialNames.has(link.icon)?'round-social':''}`} key={link.id} href={link.url} target="_blank" rel="noopener noreferrer" aria-label={`${link.title} (abre em nova aba)`}>
-          {link.featured?<><div className="featured-copy"><span className="featured-eyebrow"><span className="tiny-dot"/> {link.title}<ArrowUpRight size={13}/></span><h2>{link.subtitle}</h2><span className="featured-cta">Explore meu trabalho <ArrowRight size={15}/></span></div></>:<><span className="social-icon"><SocialIcon name={link.icon} custom={link.customIcon} size={24}/></span><div className="social-copy"><h2>{link.title}</h2><p>{link.subtitle}</p></div><ArrowUpRight className="card-arrow" size={17}/></>}
-        </a>)}</div>{visible.length===0&&<p className="empty-links">Novas conexões em breve.</p>}
+        <div className="links-grid profile-link-grid">{visible.map(link=><ProfileLink key={link.id} link={link} glassEnabled={glassEnabled}/>)}</div>{visible.length===0&&<p className="empty-links">Novas conexões em breve.</p>}
       </section>
       
     </main>
