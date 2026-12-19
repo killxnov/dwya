@@ -9,7 +9,6 @@ import './styles.css';
 const ProfileSettings=lazy(()=>import('./Admin'));
 const SiteAdmin=lazy(()=>import('./SiteAdmin'));
 const Login=lazy(()=>import('./Login'));
-const Logout=lazy(()=>import('./Logout'));
 const Signup=lazy(()=>import('./Signup'));
 
 function Home(){
@@ -40,7 +39,7 @@ function App(){
  const [profile,setProfile]=useState(null),[error,setError]=useState('');
  const route=location.pathname.replace(/\/+$/, '') || '/';
  const preview=route==='/perfil/preview';
- const page=route==='/perfil'||route==='/profile'?ProfileSettings:route==='/admin'?SiteAdmin:route==='/login'||route==='/signin'?Login:route==='/logout'?Logout:route==='/signup'?Signup:null;
+ const page=route==='/perfil'||route==='/profile'||route==='/logout'?ProfileSettings:route==='/admin'?SiteAdmin:route==='/login'||route==='/signin'?Login:route==='/signup'?Signup:null;
  useEffect(()=>{
   if(page||route==='/')return;
   let active=true;
@@ -53,7 +52,7 @@ function App(){
   return ()=>{active=false;};
  },[page,preview,route]);
  if(route==='/')return <Home/>;
- if(page){const PrivatePage=page;return <Suspense fallback={<div className="loading-screen"><span className="loader"/>Abrindo seu espaço…</div>}><PrivatePage/></Suspense>;}
+ if(page){const PrivatePage=page;return <Suspense fallback={<div className="loading-screen"><span className="loader"/>Abrindo seu espaço…</div>}><PrivatePage initialLogout={route==='/logout'}/></Suspense>;}
  if(error)return <div className="loading-screen"><h1>Não foi possível abrir o perfil</h1><p>{error}</p><button className="primary-button" onClick={()=>location.reload()}>Tentar novamente</button>{preview&&<a href="/perfil">Voltar às configurações</a>}</div>;
  if(!profile)return <div className="loading-screen"><span className="loader"/>Preparando boas conexões…</div>;
  return <>{preview&&<div className="preview-banner">Prévia do rascunho · Ainda não publicado <a href="/perfil">Voltar às configurações</a></div>}<Profile profile={profile} preview={preview}/></>;

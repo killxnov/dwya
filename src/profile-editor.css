@@ -429,3 +429,25 @@ input[type="range"]:disabled {
     text-align: center;
   }
 }
+
+.admin-layout.profile-editor .logout-confirm-dialog {
+  max-height: calc(100dvh - 48px);
+  overflow: auto;
+  padding: clamp(20px, 6vw, 32px);
+}
+.admin-layout.profile-editor .logout-confirm-dialog h2 { margin: 12px 0 8px; }
+.admin-layout.profile-editor .logout-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+.admin-layout.profile-editor .logout-confirm-actions > button { min-height: 44px; }
+@media (max-width: 460px) {
+  .admin-layout.profile-editor .logout-confirm-actions > button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 8px;
+    justify-content: center;
+  }
+}
