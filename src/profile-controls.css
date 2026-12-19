@@ -49,23 +49,23 @@
   }
 }
 
-/* One size and finish for both the profile and the inline appearance sample. */
-[data-profile-surface] .profile-link-grid {
+/* Compact layout only for the inline sample. The public grid keeps its original dimensions. */
+.glass-preview-stage[data-profile-surface] .profile-link-grid {
   --profile-link-size: 41px;
   --profile-link-icon: 20px;
   gap: 10px;
 }
 
-[data-profile-surface] .profile-link-grid > .social-card.round-social,
-[data-profile-surface] .profile-link-grid > .social-card.round-social:last-child:nth-child(odd) {
+.glass-preview-stage[data-profile-surface] .profile-link-grid > .social-card.round-social,
+.glass-preview-stage[data-profile-surface] .profile-link-grid > .social-card.round-social:last-child:nth-child(odd) {
   flex: 0 0 var(--profile-link-size);
   width: var(--profile-link-size);
   height: var(--profile-link-size);
   min-height: var(--profile-link-size);
 }
 
-[data-profile-surface] .profile-link-grid > .social-card:not(.round-social, .featured-card),
-[data-profile-surface] .profile-link-grid > .social-card:not(.round-social, .featured-card):last-child:nth-child(odd) {
+.glass-preview-stage[data-profile-surface] .profile-link-grid > .social-card:not(.round-social, .featured-card),
+.glass-preview-stage[data-profile-surface] .profile-link-grid > .social-card:not(.round-social, .featured-card):last-child:nth-child(odd) {
   flex: 0 1 auto;
   width: auto;
   max-width: 100%;
@@ -74,14 +74,14 @@
   padding: .4rem .8rem;
 }
 
-[data-profile-surface] .profile-link-grid .social-icon {
+.glass-preview-stage[data-profile-surface] .profile-link-grid .social-icon {
   width: var(--profile-link-icon);
   height: var(--profile-link-icon);
   background: none;
   border: 0;
 }
 
-[data-profile-surface] .profile-link-grid .social-icon :is(svg, .custom-icon) {
+.glass-preview-stage[data-profile-surface] .profile-link-grid .social-icon :is(svg, .custom-icon) {
   width: var(--profile-link-icon);
   height: var(--profile-link-icon);
 }

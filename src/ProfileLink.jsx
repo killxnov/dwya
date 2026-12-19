@@ -18,9 +18,9 @@ export default function ProfileLink({ link, glassEnabled, sample = false }) {
     </div>
   ) : (
     <>
-      <span className="social-icon"><SocialIcon name={link.icon} custom={link.customIcon} size={20} /></span>
+      <span className="social-icon"><SocialIcon name={link.icon} custom={link.customIcon} size={sample ? 20 : 24} /></span>
       <div className="social-copy"><h2>{link.title}</h2>{link.subtitle && <p>{link.subtitle}</p>}</div>
-      <ArrowUpRight className="card-arrow" size={15} aria-hidden="true" />
+      <ArrowUpRight className="card-arrow" size={sample ? 15 : 17} aria-hidden="true" />
     </>
   );
 
