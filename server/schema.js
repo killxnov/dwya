@@ -1,11 +1,12 @@
 import { z } from 'zod';
 
+// Retired icon names stay readable/savable for existing profiles; the UI falls back to Link.
 export const icons = ['instagram', 'github', 'linkedin', 'youtube', 'twitter', 'mail', 'globe', 'figma', 'music', 'dribbble', 'link', 'coffee', 'twitch', 'discord', 'spotify', 'applemusic'];
 const text = (max) => z.string().trim().max(max);
 const image = z.string().max(200).refine(v => v === '' || /^\/(uploads\/[a-f0-9-]+\.webp|images\/[a-z-]+\.(webp|svg)|media\/[a-f0-9-]+\/[a-f0-9-]+\.webp)$/.test(v), 'Selecione uma imagem enviada ao servidor.');
 const color = z.string().regex(/^#[\da-fA-F]{6}(?:[\da-fA-F]{2})?$/, 'Cor inválida.');
 const number = (min, max) => z.number().min(min).max(max);
-export const usernameSchema = text(40).toLowerCase().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).refine(v=>!['admin','api','media','assets','images','fonts','login','signin','logout','signup','perfil','profile'].includes(v),'Nome de usuário reservado.');
+export const usernameSchema = text(40).toLowerCase().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).refine(v=>!['admin','gerenciar-site','api','media','assets','images','fonts','login','signin','logout','signup','perfil','profile'].includes(v),'Nome de usuário reservado.');
 export const profileSchema = z.object({
   name: text(60).min(1), username: usernameSchema, bio: text(240), role: text(80), location: text(80), available: z.boolean(), availability: text(60), avatar: image,
   links: z.array(z.object({ id: z.string().uuid(), title: text(60).min(1), subtitle: text(100), url: z.string().max(2048).refine(v => { try { return ['https:', 'http:', 'mailto:'].includes(new URL(v).protocol); } catch { return false; } }, 'Use um endereço http, https ou mailto válido.'), icon: z.enum(icons), customIcon: image, visible: z.boolean(), featured: z.boolean() })).max(30),
@@ -17,7 +18,7 @@ export const initialProfile = {
   name: 'Alex Morgan', username: 'alexmorgan', role: 'Designer & desenvolvedor', location: 'São Paulo, Brasil', bio: 'Transformando ideias em experiências digitais.\nDesign, código e um pouco de curiosidade.', available: true, availability: 'Disponível para novos projetos', avatar: '/images/avatar.webp',
   links: [
     { id: 'e39cb12d-43d9-4ca9-b4d0-e7ae4561f001', title: 'Meu portfólio', subtitle: 'Ideias que viram experiências.', url: 'https://www.behance.net/', icon: 'globe', customIcon: '', visible: true, featured: true },
-    ...[['Instagram', 'Fragmentos do meu dia', 'https://www.instagram.com/', 'instagram'], ['GitHub', 'Ideias em código', 'https://github.com/', 'github'], ['LinkedIn', 'Vamos nos conectar', 'https://www.linkedin.com/', 'linkedin'], ['Dribbble', 'Explorações visuais', 'https://dribbble.com/', 'dribbble'], ['YouTube', 'Processo, ideias e criação', 'https://www.youtube.com/', 'youtube'], ['Vamos conversar', 'Uma boa ideia começa com um oi', 'mailto:hello@example.com', 'mail']].map((l, i) => ({ id: `e39cb12d-43d9-4ca9-b4d0-e7ae4561f00${i + 2}`, title: l[0], subtitle: l[1], url: l[2], icon: l[3], customIcon: '', visible: true, featured: false }))
+    ...[['Instagram', 'Fragmentos do meu dia', 'https://www.instagram.com/', 'instagram'], ['GitHub', 'Ideias em código', 'https://github.com/', 'github'], ['LinkedIn', 'Vamos nos conectar', 'https://www.linkedin.com/', 'linkedin'], ['Meu site', 'Projetos em destaque', 'https://example.com/', 'globe'], ['YouTube', 'Processo, ideias e criação', 'https://www.youtube.com/', 'youtube'], ['Vamos conversar', 'Uma boa ideia começa com um oi', 'mailto:hello@example.com', 'mail']].map((l, i) => ({ id: `e39cb12d-43d9-4ca9-b4d0-e7ae4561f00${i + 2}`, title: l[0], subtitle: l[1], url: l[2], icon: l[3], customIcon: '', visible: true, featured: false }))
   ],
   appearance: { defaultTheme: 'dark', background: '#000000', lightBackground: '#f2f2f2', accent: '#ffffff', banner: '/images/mountains.webp', bannerDesktop: 48, bannerMobile: 48, gradient: 85, liquidGlass: true, glass: 36, blur: 18, effect: 'orbs', intensity: 18, speed: 20, size: 32, opacity: 12 },
   seo: { title: 'Alex Morgan — Design, código e conexões', description: 'Designer e desenvolvedor. Conheça meu trabalho, acompanhe minhas ideias e vamos criar algo juntos.', image: '/images/mountains.webp' }

@@ -1,5 +1,6 @@
 import ProfileLink from './ProfileLink';
 import { getProfileButtonFinish } from './profile-button-finish.js';
+import { getProfileTheme } from './profile-theme.js';
 import './glass-preview.css';
 
 const SAMPLE_LINKS = [
@@ -10,9 +11,6 @@ const SAMPLE_LINKS = [
 
 export default function GlassPreview({ appearance, links = [] }) {
   const {
-    defaultTheme,
-    background,
-    lightBackground,
     accent,
     banner,
     bannerDesktop,
@@ -21,7 +19,7 @@ export default function GlassPreview({ appearance, links = [] }) {
     blur,
     gradient,
   } = appearance;
-  const isLight = defaultTheme === 'light';
+  const {mode,background} = getProfileTheme(appearance);
   const buttonFinish = getProfileButtonFinish(appearance);
   const glassEnabled = buttonFinish === 'glass';
   const visible = links.filter(link => link.visible);
@@ -34,11 +32,11 @@ export default function GlassPreview({ appearance, links = [] }) {
       </figcaption>
       <div
         className="glass-preview-stage"
-        data-theme={isLight ? 'light' : 'dark'}
+        data-theme={mode}
         data-profile-surface={buttonFinish}
         aria-hidden="true"
         style={{
-          '--preview-bg': isLight ? lightBackground : background,
+          '--preview-bg': background,
           '--accent': accent,
           '--glass-alpha': glass / 400,
           '--glass-blur': `${blur}px`,

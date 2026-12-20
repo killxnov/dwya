@@ -12,7 +12,7 @@
   grid-template-columns: 2.125rem minmax(0, 1fr);
   align-items: start;
   gap: .75rem;
-  padding: .85rem 3rem .85rem .85rem;
+  padding: .85rem 4.35rem .85rem .85rem;
   border: 1px solid #39393d;
   border-radius: 1rem;
   background: #18181a;
@@ -28,8 +28,8 @@
   width: 2.125rem;
   height: 2.125rem;
   border-radius: .675rem;
-  background: #2a2e2a;
-  color: #bde0c2;
+  background: #163a28;
+  color: #4bee94;
 }
 .profile-toast[data-kind='error'] .profile-toast-icon { background: #382426; color: #ffbabe; }
 .profile-toast-copy { display: grid; gap: .22rem; overflow-wrap: anywhere; }
@@ -37,15 +37,18 @@
 .profile-toast-copy span { color: #c1c1c7; font-size: .82rem; line-height: 1.44; }
 .profile-toast-close {
   position: absolute;
-  inset: .48rem .48rem auto auto;
+  inset-block: 0;
+  inset-inline-end: .6rem;
+  margin-block: auto;
   display: grid;
   place-items: center;
-  width: 2.65rem;
-  height: 2.65rem;
+  width: 44px;
+  height: 44px;
   border-radius: .7rem;
   color: #c1c1c7;
   pointer-events: auto;
 }
+.profile-toast-close:focus-visible { outline-offset: 1px; }
 .profile-toast-close:hover { background: #2b2b2e; color: #fff; }
 @keyframes profile-toast-enter {
   from { opacity: 0; transform: translateY(6px); }

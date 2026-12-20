@@ -35,12 +35,11 @@
 @media (prefers-reduced-motion: reduce) {
   .corner-nav-link, .corner-nav-link > :is(span, svg) { transition: none; }
 }
-.corner-nav-link:focus-visible { outline: 2px solid var(--corner-nav-outline, #e1e1e7); outline-offset: 3px; }
+.corner-nav-link:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 3px; }
 .corner-nav-link svg { flex: none; }
 
 .profile-page > .corner-nav { z-index: 3; }
 .profile-page[data-theme='light'] > .corner-nav {
   --corner-nav-color: #414145;
   --corner-nav-active: #161619;
-  --corner-nav-outline: #222228;
 }

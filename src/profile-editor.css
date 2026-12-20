@@ -52,7 +52,7 @@ input[type="range"]::-moz-range-thumb {
   box-shadow: 0 0 0 2px #ededed1a, 0 2px 7px #0008;
 }
 input[type="range"]:focus-visible {
-  outline: 2px solid #bdbdc3;
+  outline: 2px solid var(--ui-focus);
   outline-offset: 2px;
 }
 input[type="range"]:disabled {
@@ -174,7 +174,7 @@ input[type="range"]:disabled {
 .admin-layout.profile-editor .effect-selector button > svg { width: 18px; height: 18px; }
 .admin-layout.profile-editor .effect-selector button[aria-pressed="true"],
 .admin-layout.profile-editor .theme-options button[aria-pressed="true"] {
-  border-color: #68686f;
+  border-color: var(--ui-selected-edge);
   background: #29292e;
   box-shadow: none;
   color: #f2f2f3;
@@ -382,11 +382,11 @@ input[type="range"]:disabled {
 .admin-layout.profile-editor .icon-picker button[aria-pressed="true"],
 .admin-layout.profile-editor .editor-color-trigger[aria-expanded="true"] {
   background-color: #29292e;
-  border-color: #68686f;
+  border-color: var(--ui-selected-edge);
   color: #f3f3f5;
 }
 .admin-layout.profile-editor button:not(:where(.profile-page *, .glass-preview *)):focus-visible {
-  outline: 2px solid #c8c8d0;
+  outline: 2px solid var(--ui-focus);
   outline-offset: 3px;
 }
 

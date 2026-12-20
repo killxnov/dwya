@@ -1,0 +1,110 @@
+:root:has(.profile-editor[data-editor-theme="light"], .editor-loading[data-editor-theme="light"]) { color-scheme: light; background: #f4f4f5; }
+/* Editor-only surfaces. The compact public button sample keeps its own theme. */
+.profile-editor[data-editor-theme="light"] {
+ --text: #202025;
+ --muted: #5c5c66;
+ --faint: #676773;
+ --border: #d6d6de;
+ --editor-ink: #202025;
+ --editor-surface: #fff;
+ --editor-subtle: #f5f5f7;
+ --editor-line: #d9d9e0;
+ --editor-muted: #565661;
+ --editor-selection: #e6e6ec;
+ --ui-selected-edge: #85858f;
+ color-scheme: light;
+ background: #f4f4f5;
+ color: var(--editor-ink);
+}
+.editor-loading[data-editor-theme="light"] { background: #f4f4f5; color: #45454f; color-scheme: light; }
+.editor-loading[data-editor-theme="light"] h1 { color: #202025; }
+.editor-loading[data-editor-theme="light"] .loader { border-color: #d6d6de; border-top-color: #6b6b76; }
+.profile-editor[data-editor-theme="light"] .editor-card {
+ background: var(--editor-surface);
+ border-color: var(--editor-line);
+}
+.admin-layout.profile-editor[data-editor-theme="light"] :is(.admin-main,.confirm-dialog) :is(input:not(:is([type=checkbox],[type=range],[type=color],[type=file])),textarea,select) {
+ background: var(--editor-subtle);
+ border-color: var(--editor-line);
+ color: var(--editor-ink);
+}
+.profile-editor[data-editor-theme="light"] :is(.admin-main,.confirm-dialog) :is(input,textarea)::placeholder { color: #656571; }
+.profile-editor[data-editor-theme="light"] :is(.profile-upload-error,.profile-field-error) { color: #9b2639; }
+.profile-editor[data-editor-theme="light"] .profile-handle-prefix { color: #71717e; }
+.profile-editor[data-editor-theme="light"] :is(.range-field,.field,.toggle-field,.upload-field) :is(small,output) { color: var(--editor-muted); }
+.profile-editor[data-editor-theme="light"] :is(.upload-field,.seo-preview,.crop-previews > div) {
+ background: var(--editor-subtle);
+ color: var(--editor-ink);
+}
+.profile-editor[data-editor-theme="light"] :is(.upload-placeholder,.toggle) { background: #e1e1e8; }
+.profile-editor[data-editor-theme="light"] .toggle:after { background: #5e5e6b; }
+.profile-editor[data-editor-theme="light"] .toggle-field input:checked + .toggle { background: #4d4d5b; }
+.profile-editor[data-editor-theme="light"] .toggle-field input:checked + .toggle:after { background: #fff; }
+.profile-editor[data-editor-theme="light"] .toggle-field input:focus-visible + .toggle { outline-offset: 2px; }
+.profile-editor[data-editor-theme="light"] .admin-main :is(.secondary-button,.icon-button):not(.destructive) {
+ background: #efeff2;
+ border-color: #cccdd6;
+ color: #292932;
+}
+.profile-editor[data-editor-theme="light"] :is(.effect-selector,.theme-options) button[aria-pressed] {
+ background: var(--editor-subtle);
+ border-color: #cfcfd8;
+ color: #42424e;
+}
+.profile-editor[data-editor-theme="light"] :is(.effect-selector,.theme-options) button[aria-pressed="true"] {
+ background: var(--editor-selection);
+ border-color: var(--ui-selected-edge);
+ color: var(--editor-ink);
+}
+.profile-editor[data-editor-theme="light"] :is(.effect-selector,.theme-options) button[aria-pressed]:hover:not(:disabled):not([aria-pressed="true"]),
+.profile-editor[data-editor-theme="light"] .admin-main :is(.secondary-button,.icon-button):not(.destructive):hover:not(:disabled) {
+ background: #e7e7ed;
+ border-color: #9a9aa6;
+ color: #202025;
+}
+.profile-editor[data-editor-theme="light"] :is(.glass-preview-caption,.glass-preview-caption span,.published-at,.section-intro p) { color: var(--editor-muted); }
+.profile-editor[data-editor-theme="light"] .editor-color {
+ --editor-checkers: conic-gradient(#e2e2e8 25%, #c8c8d2 0 50%, #e2e2e8 0 75%, #c8c8d2 0) 0 0 / 10px 10px;
+}
+.profile-editor[data-editor-theme="light"] :is(.editor-color-trigger,.editor-color-hex-apply) {
+ background: #f5f5f7;
+ border-color: #cfcfd8;
+ color: #353541;
+}
+.profile-editor[data-editor-theme="light"] :is(.editor-color-trigger[aria-expanded=true],.editor-color-trigger:hover,.editor-color-hex-apply:hover) {
+ background: #e7e7ed;
+ border-color: #9a9aa6;
+ color: #202025;
+}
+.profile-editor[data-editor-theme="light"] .editor-color-panel {
+ background: var(--editor-surface);
+ color: var(--editor-ink);
+ border-color: #cfcfd8;
+ box-shadow: 0 14px 30px #22223730;
+}
+.profile-editor[data-editor-theme="light"] :is(.editor-color-summary small,.editor-color-slider output,.editor-color-hex-label,.editor-color-error) { color: var(--editor-muted); }
+.profile-editor[data-editor-theme="light"] .range-field input[type=range] {
+ --slider-track: #c8c8d2;
+ --slider-fill: #626272;
+ --slider-thumb: #363642;
+ --slider-thumb-border: #fff;
+}
+.profile-editor[data-editor-theme="light"] .range-field input[type=range]:hover:enabled {
+ --slider-track: #bdbdca;
+ --slider-thumb: #202029;
+}
+
+.profile-editor[data-editor-theme="light"] :is(.editor-sidebar,.editor-sidebar-drawer,.editor-sidebar-mobile) {
+ --sidebar-surface: #f7f7f9;
+ --sidebar-hover: #e9e9ee;
+ --sidebar-selected: #e3e3ea;
+ --sidebar-edge: #d8d8e0;
+ --sidebar-ink: #25252d;
+ --sidebar-muted: #555561;
+ --sidebar-caption: #62626f;
+ --sidebar-control-ink: #4a4a56;
+ --sidebar-avatar: #e3e3ea;
+ --sidebar-focus: #6b6b76;
+ --sidebar-shadow: #22223a38;
+ --sidebar-overlay: #24243166;
+}

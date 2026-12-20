@@ -8,7 +8,7 @@ export default function SiteAdmin(){
   let active=true;
   api('/api/admin/overview',{cache:'no-store'}).then(data=>{if(active)setOverview(data);}).catch(err=>{
    if(!active)return;
-   if(err.status===401){location.replace('/login?next=admin');return;}
+   if(err.status===401){location.replace('/login?next=gerenciar-site');return;}
    setError(err.status===403?'Esta área é exclusiva de administradores do site.':err.message);
   });
   return ()=>{active=false;};

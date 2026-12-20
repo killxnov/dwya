@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Moon, Sun, Check, MapPin } from 'lucide-react';
+import { useEffect } from 'react';
+import { Check, MapPin } from 'lucide-react';
+import { getProfileTheme } from './profile-theme.js';
 import ProfileLink from './ProfileLink';
 import { getProfileButtonFinish } from './profile-button-finish.js';
 import Particles from './Particles';
@@ -7,21 +8,19 @@ import CornerNav from './CornerNav';
 
 
 export default function Profile({profile,preview=false}) {
-  const [theme,setTheme]=useState(()=>{try{return localStorage.getItem('primordial-theme')||profile.appearance.defaultTheme;}catch{return profile.appearance.defaultTheme;}});
   const a=profile.appearance;
   const buttonFinish=getProfileButtonFinish(a);
   const glassEnabled=buttonFinish==='glass';
-  const activeTheme=preview?a.defaultTheme:theme;
+  const {mode:activeTheme,background,canvas}=getProfileTheme(a);
   useEffect(()=>{if(!preview) {document.documentElement.dataset.theme=activeTheme;document.title=profile.name;}},[activeTheme,profile.name,preview]);
-  function toggle(){const next=theme==='dark'?'light':'dark';setTheme(next);try{localStorage.setItem('primordial-theme',next);}catch{}}
   const initials=profile.name.split(' ').map(p=>p[0]).slice(0,2).join('');
   const visible=profile.links.filter(l=>l.visible);
-  return <div className={`profile-page ${preview?'is-preview':''}`} data-theme={activeTheme} data-profile-surface={buttonFinish} style={{'--profile-canvas':activeTheme==='dark'?'#151515':'#f2f2f2','--page-bg':activeTheme==='dark'?a.background:a.lightBackground,'--accent':a.accent,'--glass-alpha':a.glass/400,'--glass-blur':`${a.blur}px`,'--banner-position':`${a.bannerDesktop}%`,'--banner-mobile':`${a.bannerMobile}%`,'--gradient':a.gradient/100}}>
+  return <div className={`profile-page ${preview?'is-preview':''}`} data-theme={activeTheme} data-profile-surface={buttonFinish} style={{'--profile-canvas':canvas,'--page-bg':background,'--accent':a.accent,'--glass-alpha':a.glass/400,'--glass-blur':`${a.blur}px`,'--banner-position':`${a.bannerDesktop}%`,'--banner-mobile':`${a.bannerMobile}%`,'--gradient':a.gradient/100}}>
     <a className="skip-link" href="#profile-content">Pular para o conteúdo</a>
     <div className="landscape" aria-hidden="true">{a.banner&&<img src={a.banner} alt="" fetchPriority="high"/>}<div className="landscape-shade"/></div>
     <Particles settings={a}/>
     {!preview && <CornerNav href="/">Home</CornerNav>}
-    <div className="site-header"><div className="header-actions"><button className={`icon-button ${glassEnabled?'glass':''}`} onClick={toggle} aria-label={activeTheme==='dark'?'Ativar tema claro':'Ativar tema escuro'} disabled={preview}>{activeTheme==='dark'?<Sun size={18}/>:<Moon size={18}/>}</button></div></div>
+    <div className="site-header" aria-hidden="true"/>
     <main id="profile-content" className="profile-content">
       <section className="identity" aria-labelledby="profile-name"><div className="avatar-wrap">{profile.avatar?<img className="avatar" src={profile.avatar} width="100" height="100" alt={`Foto de ${profile.name}`} fetchPriority="high"/>:<div className="avatar avatar-fallback">{initials}</div>}<span className="verified" title="Perfil do proprietário"><Check size={12} strokeWidth={3}/></span></div>
         <div className="profile-handle">@{profile.username}</div><h1 id="profile-name">{profile.name}<span className="name-period">.</span></h1><p className="profile-role">{profile.role}</p><p className="bio">{profile.bio}</p>

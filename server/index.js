@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { db, dataDir, readProfile } from './db.js';
 import { configuredOrigin, digest, hashPassword, loginCredentials, matchesCsrfToken, sessionCookieAttributes, verifyPassword } from './auth.js';
 import { profileSchema } from './schema.js';
+import { SITE_ADMIN_PATH, adminDocument, notFoundDocument, profileDocument } from './page-shell.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const production = process.argv.includes('--production') || process.env.NODE_ENV === 'production';
@@ -29,7 +30,8 @@ function session(req) { const cookies = Object.fromEntries((req.headers.cookie |
 function auth(req,res,next) { req.session = session(req); if (!req.session) return res.status(401).json({ error: 'Entre com sua conta para continuar.' }); next(); }
 function sameOrigin(req,res,next) { const expected = appOrigin || `${req.protocol}://${req.get('host')}`; if (req.get('origin') !== expected) return res.status(403).json({ error: 'Origem da solicitação não permitida.' }); next(); }
 function csrf(req,res,next) { if (!matchesCsrfToken(req.session.csrf, req.get('x-csrf-token'))) return res.status(403).json({ error: 'Sessão de segurança inválida. Entre novamente.' }); next(); }
-if(process.env.SUPABASE_URL){const {default:cloud}=await import('./cloud.js');app.use('/api',(req,res,next)=>{req.url='/api'+req.url;return cloud(req,res,next);});app.get('/media/:owner/:file',(req,res)=>res.redirect(302,process.env.SUPABASE_URL+'/storage/v1/object/public/profile-images/'+encodeURIComponent(req.params.owner)+'/'+encodeURIComponent(req.params.file)));}
+const cloudModule=process.env.SUPABASE_URL ? await import('./cloud.js') : null;
+if(cloudModule){const {default:cloud}=cloudModule;app.use('/api',(req,res,next)=>{req.url='/api'+req.url;return cloud(req,res,next);});app.get('/media/:owner/:file',(req,res)=>res.redirect(302,process.env.SUPABASE_URL+'/storage/v1/object/public/profile-images/'+encodeURIComponent(req.params.owner)+'/'+encodeURIComponent(req.params.file)));}
 app.get('/api/auth/options', (_req,res) => res.json({registration:false}));
 app.get('/api/profile', (_req,res) => { const result=readProfile(); result.profile.links=result.profile.links.filter(link=>link.visible); res.json(result); });
 app.get('/api/profiles/:username', (req,res) => {const result=readProfile();if(result.profile.username.toLowerCase()!==req.params.username.toLowerCase())return res.status(404).json({error:'Perfil não encontrado.'});result.profile.links=result.profile.links.filter(l=>l.visible);res.json(result);});
@@ -79,10 +81,8 @@ app.post('/api/profile-settings/upload', auth, sameOrigin, csrf, upload.single('
 });
 app.use('/uploads', express.static(path.join(dataDir,'uploads'), { maxAge:'1y', immutable:true, dotfiles:'deny', index:false }));
 app.use('/api', (_req,res) => res.status(404).json({error:'Rota não encontrada.'}));
-const privatePages = ['/login', '/signin', '/logout', '/signup', '/admin', '/perfil', '/perfil/preview'];
+const privatePages = ['/login', '/signin', '/logout', '/signup', '/perfil', '/perfil/preview'];
 app.get('/profile', (_req,res)=>res.set('Cache-Control','no-store').redirect(302,'/perfil'));
-app.get('/admin/preview', (_req,res)=>res.set('Cache-Control','no-store').redirect(302,'/perfil/preview'));
-const escape = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function metadata(html, req) {
   const route=req.path.toLowerCase().replace(/\/+$/, '');
   if(privatePages.includes(route)){
@@ -90,26 +90,50 @@ function metadata(html, req) {
     return html.replace('<!--site-meta-->','<meta name="robots" content="noindex,nofollow">').replace(/<title>.*?<\/title>/,`<title>${title}</title>`);
   }
   if(req.path==='/')return html.replace('<!--site-meta-->','<meta name="description" content="dwya">').replace(/<title>.*?<\/title>/,'<title>dwya</title>');
-  const {profile} = readProfile(); const seo = profile.seo;
-  const tabTitle = route === '/'+encodeURIComponent(profile.username.toLowerCase()) ? profile.name : seo.title;
-  const origin = process.env.APP_ORIGIN;
-  const profileUrl=origin?origin+'/'+encodeURIComponent(profile.username):'';
-  const meta = `<meta name="description" content="${escape(seo.description)}"><meta property="og:title" content="${escape(seo.title)}"><meta property="og:description" content="${escape(seo.description)}"><meta property="og:type" content="profile"><meta name="twitter:card" content="summary_large_image">${origin ? `<link rel="canonical" href="${escape(profileUrl)}"><meta property="og:url" content="${escape(profileUrl)}">` : ''}${origin && seo.image ? `<meta property="og:image" content="${escape(origin + seo.image)}">` : ''}${req.path.startsWith('/admin') ? '<meta name="robots" content="noindex,nofollow">' : ''}`;
-  return html.replace('<!--site-meta-->',meta).replace(/<title>.*?<\/title>/,()=>`<title>${escape(tabTitle)}</title>`);
+  return html;
 }
-app.use((req,res,next)=>{
-  if(privatePages.includes(req.path.toLowerCase().replace(/\/+$/, '')))res.set({'X-Robots-Tag':'noindex, nofollow','Cache-Control':'no-store'});
-  next();
-});
-if (production) {
-  app.use(express.static(path.join(root,'dist'),{index:false,maxAge:'1h'}));
-  app.get(['/', ...privatePages, '/:username'],async(req,res)=>res.type('html').send(metadata(await readFile(path.join(root,'dist/index.html'),'utf8'),req)));
+
+let vite;
+if(production) {
+ app.use(express.static(path.join(root,'dist'),{index:false,maxAge:'1h'}));
 } else {
-  const {createServer} = await import('vite'); const vite = await createServer({server:{middlewareMode:true,hmr:{port:Number(process.env.PORT||3000)+21678}},appType:'custom'});
-  app.use(vite.middlewares);
-  app.get(['/', ...privatePages, '/:username'],async(req,res)=> { const html = await vite.transformIndexHtml(req.originalUrl,await readFile(path.join(root,'index.html'),'utf8')); res.type('html').send(metadata(html,req)); });
+ const {createServer}=await import('vite');
+ vite=await createServer({server:{host:process.env.HOST || undefined,middlewareMode:true,hmr:{host:process.env.HOST || undefined,port:Number(process.env.PORT||3000)+21678}},appType:'custom'});
+ app.use(vite.middlewares);
 }
+async function readShell(req) {
+ const html=await readFile(path.join(root,production?'dist/index.html':'index.html'),'utf8');
+ return vite ? vite.transformIndexHtml(req.originalUrl,html) : html;
+}
+function privatePageHeaders(res){
+ res.set({'X-Robots-Tag':'noindex, nofollow','Cache-Control':'private, no-store'});
+}
+async function missingPage(req,res) {
+ privatePageHeaders(res);
+ return res.status(404).type('html').send(notFoundDocument(await readShell(req)));
+}
+app.get(['/admin','/admin/*rest'],missingPage);
+app.get(SITE_ADMIN_PATH,async(req,res)=>{
+ if(cloudModule)return cloudModule.serveSiteAdminDocument(req,res,()=>readShell(req));
+ if(!session(req))return missingPage(req,res);
+ // SQLite mode only issues sessions to the configured, single site owner.
+ privatePageHeaders(res);
+ return res.type('html').send(adminDocument(await readShell(req)));
+});
+app.get(['/',...privatePages],async(req,res)=>{
+ if(req.path!=='/')privatePageHeaders(res);
+ return res.type('html').send(metadata(await readShell(req),req));
+});
+app.get('/:username',async(req,res)=>{
+ const username=req.params.username.toLowerCase();
+ const profile=cloudModule
+  ? (await cloudModule.loadPublicProfile(username))?.published
+  : readProfile().profile;
+ if(!profile || (!cloudModule && profile.username.toLowerCase()!==username))return missingPage(req,res);
+ return res.type('html').send(profileDocument(await readShell(req),profile,username,appOrigin));
+});
+app.get('/{*rest}',missingPage);
 app.use((_req,res)=>res.status(404).type('text').send('Página não encontrada.'));
 app.use((err,_req,res,_next)=>{ console.error(err.message); res.status(err instanceof multer.MulterError ? 400 : err.status || 500).json({error: err instanceof multer.MulterError ? 'Arquivo inválido ou maior que 8 MB.' : 'Não foi possível concluir a solicitação.'}); });
 const port = Number(process.env.PORT || 3000);
-app.listen(port,'0.0.0.0',()=>console.log(`Primordial em http://localhost:${port}`));
+app.listen(port,process.env.HOST || '0.0.0.0',()=>console.log(`Primordial em http://localhost:${port}`));

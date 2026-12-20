@@ -2,6 +2,7 @@ import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { SocialIcon } from './icons';
 import './profile-controls.css';
 
+// Keep the shape of legacy links even when their retired brand icon falls back to Link.
 const ROUND_ICONS = new Set([
   'instagram', 'github', 'linkedin', 'youtube', 'twitter', 'dribbble',
   'figma', 'music', 'twitch', 'discord', 'spotify', 'applemusic',

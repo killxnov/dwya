@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowRight, CircleAlert, Eye, EyeOff, Loader2 } from 'lucide-react';
 import CornerNav from './CornerNav';
 import HomeGlow from './HomeGlow';
@@ -13,7 +13,7 @@ export function AuthShell({ title, description, children, footer }) {
         <div className="auth-card">
           <header className="auth-heading">
             <h1 id="auth-title">{title}</h1>
-            <p>{description}</p>
+            {description && <p>{description}</p>}
           </header>
           {children}
         </div>
@@ -36,10 +36,12 @@ export function warningAttributes(field, message) {
 
 export function useAuthWarnings() {
   const [warnings, setWarnings] = useState({});
+  const focusFrame = useRef(0);
   function report(form, nextWarnings) {
     setWarnings(nextWarnings);
     const first = Object.keys(nextWarnings)[0];
-    if (first) requestAnimationFrame(() => form.elements.namedItem(first)?.focus());
+    cancelAnimationFrame(focusFrame.current);
+    if (first) focusFrame.current = requestAnimationFrame(() => form.elements.namedItem(first)?.focus());
   }
   function clear(event) {
     const field = event.target.name;
@@ -51,6 +53,24 @@ export function useAuthWarnings() {
     });
   }
   return { warnings, report, clear };
+}
+
+export function AuthPending({ message }) {
+  return <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{message || ''}</span>;
+}
+
+export function AuthActionError({ message }) {
+  return <div className="auth-action-announcer" role="alert" aria-atomic="true">
+    {message && <p className="auth-error"><CircleAlert size={16} aria-hidden="true" /><span>{message}</span></p>}
+  </div>;
+}
+
+export function AuthLoading({ title, message }) {
+  return <AuthShell title={title}>
+    <div className="auth-loading" role="status">
+      <Loader2 className="auth-progress-icon" size={16} aria-hidden="true" />{message}
+    </div>
+  </AuthShell>;
 }
 
 export function AuthPassword({ minLength, autoComplete, disabled, warning }) {
@@ -74,6 +94,6 @@ export function AuthPassword({ minLength, autoComplete, disabled, warning }) {
 export function AuthSubmit({ busy, pendingLabel, children }) {
   return <button className="auth-submit" type="submit" disabled={busy}>
     <span>{busy ? pendingLabel : children}</span>
-    {busy ? <Loader2 className="spin" size={16} aria-hidden="true" /> : <ArrowRight size={17} aria-hidden="true" />}
+    {busy ? <Loader2 className="auth-progress-icon" size={16} aria-hidden="true" /> : <ArrowRight size={17} aria-hidden="true" />}
   </button>;
 }

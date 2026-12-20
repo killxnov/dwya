@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react';
-import { AuthFieldWarning, AuthPassword, AuthShell, AuthSubmit, useAuthWarnings, warningAttributes } from './AuthShell';
+import { useEffect, useRef, useState } from 'react';
+import { AuthActionError, AuthLoading, AuthPending, AuthFieldWarning, AuthPassword, AuthShell, AuthSubmit, useAuthWarnings, warningAttributes } from './AuthShell';
 import { api } from './api';
 
 export default function Signup() {
   const [enabled, setEnabled] = useState(null);
+  const [optionsFailed, setOptionsFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const sending = useRef(false);
   const [pendingEmail, setPendingEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -11,13 +14,13 @@ export default function Signup() {
   useEffect(() => {
     let active = true;
     api('/api/auth/options').then(data => { if (active) setEnabled(data.registration === true); })
-      .catch(() => { if (active) setEnabled(false); });
+      .catch(() => { if (active) { setOptionsFailed(true); setEnabled(false); } });
     return () => { active = false; };
-  }, []);
+  }, [attempt]);
 
   async function submit(event) {
     event.preventDefault();
-    if (busy || !enabled) return;
+    if (sending.current || !enabled) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const username = String(data.get('username') || '').trim();
@@ -36,6 +39,7 @@ export default function Signup() {
     setError('');
     report(form, next);
     if (Object.keys(next).length) return;
+    sending.current = true;
     setBusy(true);
     try {
       if (pendingEmail) {
@@ -52,22 +56,31 @@ export default function Signup() {
         report(form, { username: 'Esse nome de usuário já está em uso. Escolha outro.' });
       } else if (pendingEmail && err.status === 400) {
         report(form, { code: err.message });
+      } else if (!err.status || err.status >= 500) {
+        setError('Não foi possível conectar. Confira a conexão e tente novamente.');
       } else {
         setError(err.message);
       }
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
 
   const title = pendingEmail ? 'Confirme seu e-mail' : 'Criar conta';
-  const description = enabled === null ? 'Verificando se o cadastro está disponível…' : !enabled
+  const pendingLabel = pendingEmail ? 'Confirmando…' : 'Criando conta…';
+  if (enabled === null) return <AuthLoading title={title} message="Verificando se o cadastro está disponível…"/>;
+  const description = optionsFailed ? 'Não conseguimos conferir se o cadastro está disponível.' : !enabled
     ? 'O cadastro ainda não está disponível.'
     : pendingEmail ? 'Se o cadastro foi iniciado, você receberá o código por e-mail.' : 'Escolha seu nome de usuário para começar.';
 
   return (
     <AuthShell title={title} description={description}
       footer={<>Já tem uma conta? <a href="/login">Entrar</a></>}>
+      {optionsFailed && <button type="button" className="auth-submit" onClick={() => {
+        setOptionsFailed(false); setEnabled(null); setAttempt(value => value + 1);
+      }}>Tentar novamente</button>}
+      <AuthPending message={busy ? pendingLabel : ''}/>
       {enabled && (
         <form className="auth-form" noValidate onSubmit={submit} onInput={clear} aria-busy={busy}>
           {pendingEmail ? (
@@ -94,8 +107,8 @@ export default function Signup() {
               <AuthPassword autoComplete="new-password" minLength={8} warning={warnings.password} disabled={busy} />
             </>
           )}
-          {error && <p className="auth-error" role="alert">{error}</p>}
-          <AuthSubmit busy={busy} pendingLabel="Aguarde…">{pendingEmail ? 'Confirmar e-mail' : 'Criar conta'}</AuthSubmit>
+          <AuthActionError message={error}/>
+          <AuthSubmit busy={busy} pendingLabel={pendingLabel}>{pendingEmail ? 'Confirmar e-mail' : 'Criar conta'}</AuthSubmit>
         </form>
       )}
     </AuthShell>

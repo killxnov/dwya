@@ -98,6 +98,11 @@ before(async () => {
       return signOutStatus === 204 ? new Response(null, { status: 204 }) : Response.json({ message: 'mock outage' }, { status: signOutStatus });
     }
     if (target.pathname === '/rest/v1/profiles') {
+      if (target.searchParams.has('username')) {
+        assert.equal(target.searchParams.get('select'),'published,updated_at');
+        const found=target.searchParams.get('username')==='eq.public-admin';
+        return Response.json(found?[{published:{name:'Admin & autor',seo:{title:'Site',description:'Descrição'}},updated_at:'2026-01-02T00:00:00Z'}]:[]);
+      }
       const user=fixtureUser(init);
       assert.equal(target.searchParams.get('owner_id'),`eq.${user.id}`);
       assert.equal(target.searchParams.get('select'),'username,updated_at');
@@ -113,7 +118,17 @@ before(async () => {
     throw new Error('Unexpected mock route');
   };
   const { default: app } = await import('../server/cloud.js');
-  server = app.listen(0, '127.0.0.1');
+  const {createPageHandler} = await import('../api/page.js');
+  const {createAdminPageHandler} = await import('../api/admin-page.js');
+  const {createNotFoundHandler} = await import('../api/not-found.js');
+  const {default:express} = await import('express');
+  const integration = express();
+  const shell = '<html><head><!--site-meta--><title>dwya</title></head><body><div id="root"></div></body></html>';
+  integration.use('/api/page',createPageHandler(async()=>shell));
+  integration.use('/api/admin-page',createAdminPageHandler(async()=>shell));
+  integration.use('/api/not-found',createNotFoundHandler(async()=>shell));
+  integration.use(app);
+  server = integration.listen(0, '127.0.0.1');
   await once(server, 'listening');
   url = `http://127.0.0.1:${server.address().port}`;
 });
@@ -299,6 +314,30 @@ test('site administration requires the server allowlist and exposes no private r
   assert.deepEqual(Object.keys(data).sort(),['projectMode','registrationEnabled']);
   assert.equal(data.registrationEnabled,true);
   assert.equal(typeof data.projectMode,'string');
+});
+
+test('the Vercel admin page function protects visitors and users but serves the verified administrator',async()=>{
+  const page='/api/admin-page';
+  const member=await fixtureBrowserSession();
+  const admin=await fixtureBrowserSession(mockSiteAdmin);
+  for (const [session,status] of [[{},404],[member,404],[admin,200]]) {
+   const response=await realFetch(url+page,{headers:session,redirect:'manual'});
+   assert.equal(response.status,status);
+   assert.equal(response.headers.get('location'),null);
+   assert.match(response.headers.get('cache-control'),/no-store/);
+   assert.match(response.headers.get('x-robots-tag'),/noindex/);
+   const text=await response.text();
+   if(status===404)assert.match(text,/data-dwya-page="not-found"/);
+   else assert.match(text,/<title>Administração do site \| dwya<\/title>/);
+  }
+  for (const address of ['/api/not-found?kind=admin&username=public-admin','/api/page?kind=admin&username=admin','/api/page?username=inexistente']) {
+   const response=await realFetch(url+address,{headers:admin,redirect:'manual'});
+   assert.equal(response.status,404);
+   assert.match(await response.text(),/data-dwya-page="not-found"/);
+  }
+  const publicPage=await realFetch(url+'/api/page?username=public-admin');
+  assert.equal(publicPage.status,200);
+  assert.match(await publicPage.text(),/<title>Admin &amp; autor<\/title>/);
 });
 
 test('authenticated users open only their own profile settings, not through legacy admin routes',async()=>{

@@ -10,11 +10,6 @@
       "source": "/profile",
       "destination": "/perfil",
       "permanent": false
-    },
-    {
-      "source": "/admin/preview",
-      "destination": "/perfil/preview",
-      "permanent": false
     }
   ],
   "rewrites": [
@@ -28,7 +23,15 @@
     },
     {
       "source": "/admin",
-      "destination": "/index.html"
+      "destination": "/api/not-found"
+    },
+    {
+      "source": "/admin/:path*",
+      "destination": "/api/not-found"
+    },
+    {
+      "source": "/gerenciar-site",
+      "destination": "/api/admin-page"
     },
     {
       "source": "/perfil",
@@ -57,6 +60,10 @@
     {
       "source": "/:username",
       "destination": "/api/page?username=:username"
+    },
+    {
+      "source": "/:path+",
+      "destination": "/api/not-found"
     }
   ],
   "headers": [
@@ -134,10 +141,29 @@
           "value": "noindex, nofollow"
         }
       ]
+    },
+    {
+      "source": "/gerenciar-site",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        }
+      ]
     }
   ],
   "functions": {
     "api/page.js": {
+      "includeFiles": "dist/index.html"
+    },
+    "api/admin-page.js": {
+      "includeFiles": "dist/index.html"
+    },
+    "api/not-found.js": {
       "includeFiles": "dist/index.html"
     }
   }

@@ -10,6 +10,7 @@ import { authServiceStatus, configuredOrigin, loginCredentials, matchesCsrfToken
 
 import { createSessionCodec } from './session-envelope.js';
 import { deleteAccountData, verifyDeletionPassword } from './account-deletion.js';
+import { adminDocument, notFoundDocument } from './page-shell.js';
 
 const app=express();
 const secure=process.env.NODE_ENV==='production'||Boolean(process.env.VERCEL);
@@ -40,29 +41,55 @@ async function setSession(res,session,userId,previous){
  const sealed=await codec.seal(session,userId,previous);
  for(const [index,kind] of kinds.entries())res.cookie(prefix+kind,sealed.cookies[index],{...cookieAttributes,maxAge:sealed.maxAge});
 }
-async function auth(req,res,next){
+async function verifySession(req,res,allow,deny){
  const c=cookies(req);clearLegacy(res,c);
- if(!kinds.every(kind=>c[prefix+kind]))return res.status(401).json({error:'Entre com sua conta para continuar.'});
+ if(!kinds.every(kind=>c[prefix+kind]))return deny(401,'Entre com sua conta para continuar.');
  if(!codec)return serviceError(res,503);
  const previous=await codec.open(kinds.map(kind=>c[prefix+kind]));
- if(!previous)return res.status(401).json({error:'Sua sessão expirou. Entre novamente.'});
+ if(!previous)return deny(401,'Sua sessão expirou. Entre novamente.');
  const supabase=client();const {data,error}=await supabase.auth.setSession({access_token:previous.access,refresh_token:previous.refresh});
  const sessionStatus=authServiceStatus(error);
  if(sessionStatus)return serviceError(res,sessionStatus);
- if(error||!data?.session)return res.status(401).json({error:'Sua sessão expirou. Entre novamente.'});
+ if(error||!data?.session)return deny(401,'Sua sessão expirou. Entre novamente.');
  const verified=await supabase.auth.getUser();
  const verifyStatus=authServiceStatus(verified.error);
  if(verifyStatus)return serviceError(res,verifyStatus);
- if(verified.error||verified.data?.user?.id!==previous.sub||!verified.data.user.email_confirmed_at)return res.status(401).json({error:'Sessão inválida.'});
+ if(verified.error||verified.data?.user?.id!==previous.sub||!verified.data.user.email_confirmed_at)return deny(401,'Sessão inválida.');
  const {data:owned,error:dbError}=await supabase.from('profile_drafts').select('owner_id').eq('owner_id',verified.data.user.id).maybeSingle();
- if(dbError)throw dbError;if(!owned)return res.status(403).json({error:'Esta conta não possui um perfil autorizado.'});
+ if(dbError)throw dbError;if(!owned)return deny(403,'Esta conta não possui um perfil autorizado.');
  if(data.session.access_token!==previous.access||data.session.refresh_token!==previous.refresh){
   try{await setSession(res,data.session,previous.sub,previous);}catch{return serviceError(res,503);}
  }
- req.supabase=supabase;req.user=verified.data.user;req.csrf=previous.csrf;next();
+ req.supabase=supabase;req.user=verified.data.user;req.csrf=previous.csrf;return allow();
+}
+
+function auth(req,res,next) {
+ return verifySession(req,res,next,(status,error)=>res.status(status).json({error}));
+}
+function requireSiteAdmin(req,res,next) {
+ if(!isSiteAdmin(req.user))return res.status(403).json({error:'Acesso restrito à administração do site.'});
+ return next();
+}
+export async function serveSiteAdminDocument(req,res,readShell) {
+ res.set({'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow'});
+ const missing=async()=>res.status(404).type('html').send(notFoundDocument(await readShell()));
+ return verifySession(req,res,async()=>{
+  if(!isSiteAdmin(req.user))return missing();
+  return res.type('html').send(adminDocument(await readShell()));
+ },missing);
+}
+export async function loadPublicProfile(username) {
+ if(!usernameSchema.safeParse(username).success)return null;
+ const {data,error}=await client().from('profiles').select('published,updated_at').eq('username',username).maybeSingle();
+ if(error)throw error;
+ return data;
 }
 function csrf(req,res,next){if(!matchesCsrfToken(req.csrf,req.get('x-csrf-token')))return res.status(403).json({error:'Sessão de segurança inválida. Entre novamente.'});next();}
-app.get('/api/profiles/:username',async(req,res)=>{const {data,error}=await client().from('profiles').select('published,updated_at').eq('username',req.params.username.toLowerCase()).maybeSingle();if(error)throw error;if(!data)return res.status(404).json({error:'Perfil não encontrado.'});res.json({profile:data.published,updatedAt:data.updated_at});});
+app.get('/api/profiles/:username',async(req,res)=>{
+ const data=await loadPublicProfile(req.params.username.toLowerCase());
+ if(!data)return res.status(404).json({error:'Perfil não encontrado.'});
+ res.json({profile:data.published,updatedAt:data.updated_at});
+});
 app.get('/api/profile',async(req,res)=>{const {data,error}=await client().from('profiles').select('published,updated_at').eq('username',process.env.DEFAULT_PROFILE_USERNAME||'bmw').maybeSingle();if(error)throw error;if(!data)return res.status(404).json({error:'Perfil não encontrado.'});res.json({profile:data.published,updatedAt:data.updated_at});});
 app.get('/api/auth/options',(_req,res)=>res.json({registration:registrationEnabled}));
 
@@ -152,8 +179,7 @@ app.post('/api/logout',origin,auth,csrf,async(req,res)=>{
  }
  res.json({ok:true});
 });
-app.get('/api/admin/overview',auth,(req,res)=>{
- if(!isSiteAdmin(req.user))return res.status(403).json({error:'Acesso restrito à administração do site.'});
+app.get('/api/admin/overview',auth,requireSiteAdmin,(_req,res)=>{
  return res.json({registrationEnabled,projectMode:'cloud'});
 });
 app.delete('/api/profile-settings/account',origin,auth,csrf,async(req,res)=>{

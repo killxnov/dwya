@@ -1,0 +1,129 @@
+/* The editor's feedback keeps its own palette, independent of profile previews. */
+.profile-editor[data-editor-theme='light'] {
+  --editor-feedback-surface: #fff;
+  --editor-feedback-raised: #f4f4f5;
+  --editor-feedback-border: #d0d0d6;
+  --editor-feedback-text: #202025;
+  --editor-feedback-muted: #50505a;
+  --editor-feedback-focus: #244ba6;
+  --editor-feedback-negative: #9d1528;
+  --editor-feedback-negative-surface: #fff0f2;
+  --editor-feedback-positive: #14643a;
+  --editor-feedback-positive-surface: #e6f6ec;
+  --editor-feedback-shadow: 0 14px 42px #24243224;
+}
+.profile-editor[data-editor-theme='light'] .editor-actions-bar,
+.profile-editor[data-editor-theme='light'] .profile-toast {
+  background: var(--editor-feedback-surface);
+  border-color: var(--editor-feedback-border);
+  color: var(--editor-feedback-text);
+  box-shadow: var(--editor-feedback-shadow);
+}
+.profile-editor[data-editor-theme='light'] :is(.editor-actions-status, .profile-toast-copy span, .profile-toast-close) {
+  color: var(--editor-feedback-muted);
+}
+.profile-editor[data-editor-theme='light'] :is(.editor-actions-error, .profile-field-error, .profile-upload-error) {
+  color: var(--editor-feedback-negative);
+}
+.profile-editor[data-editor-theme='light'] .editor-actions-error {
+  padding: .45rem .55rem;
+  border: 1px solid #f6c9d1;
+  border-radius: 8px;
+  background: var(--editor-feedback-negative-surface);
+}
+.profile-editor[data-editor-theme='light'] .editor-actions-buttons .editor-action {
+  --action-fill: #25252c;
+  --action-ink: #fff;
+  --action-edge: #25252c;
+  --action-hover: #373740;
+  background: var(--action-fill);
+  border-color: var(--action-edge);
+  color: var(--action-ink);
+}
+.profile-editor[data-editor-theme='light'] .editor-actions-buttons .editor-action:disabled {
+  --action-fill: #e4e4e8;
+  --action-edge: #c7c7cf;
+  --action-ink: #575761;
+}
+.profile-editor[data-editor-theme='light'] .profile-toast[data-kind='success'] .profile-toast-icon {
+  background: var(--editor-feedback-positive-surface);
+  color: var(--editor-feedback-positive);
+}
+.profile-editor[data-editor-theme='light'] .profile-toast[data-kind='error'] .profile-toast-icon {
+  background: var(--editor-feedback-negative-surface);
+  color: var(--editor-feedback-negative);
+}
+@media (hover: hover) {
+  .profile-editor[data-editor-theme='light'] .profile-toast-close:hover {
+    background: #ededf1;
+    color: var(--editor-feedback-text);
+  }
+}
+.profile-editor[data-editor-theme='light'] > .modal-backdrop {
+  background: #20202569;
+}
+.profile-editor[data-editor-theme='light'] > .modal-backdrop > .confirm-dialog {
+  --page-bg: var(--editor-feedback-surface);
+  --text: var(--editor-feedback-text);
+  background: var(--editor-feedback-surface);
+  color: var(--editor-feedback-text);
+  border: 1px solid var(--editor-feedback-border);
+  box-shadow: var(--editor-feedback-shadow);
+}
+.profile-editor[data-editor-theme='light'] > .modal-backdrop > .confirm-dialog p:not(.form-error) {
+  color: var(--editor-feedback-muted);
+}
+.profile-editor[data-editor-theme='light'] > .modal-backdrop .confirm-dialog :is(.form-error, .profile-field-error) {
+  color: var(--editor-feedback-negative);
+}
+.profile-editor[data-editor-theme='light'] > .modal-backdrop .confirm-dialog .form-error {
+  background: var(--editor-feedback-negative-surface);
+  border-color: #f6c9d1;
+}
+.profile-editor[data-editor-theme='light'] > .modal-backdrop .confirm-dialog input[type='password'] {
+  background: var(--editor-feedback-surface);
+  border-color: #858590;
+  color: var(--editor-feedback-text);
+}
+.profile-editor[data-editor-theme='light'] > .modal-backdrop .confirm-dialog input[type='password']:disabled {
+  background: var(--editor-feedback-raised);
+  color: var(--editor-feedback-muted);
+}
+.profile-editor[data-editor-theme='light'] > .modal-backdrop .publish-icon {
+  background: #eeeef2;
+  color: #3c3c46;
+}
+.admin-layout.profile-editor[data-editor-theme='light'] > .modal-backdrop .confirm-dialog button.secondary-button:not(.destructive) {
+  background: var(--editor-feedback-raised);
+  border-color: #92929d;
+  color: var(--editor-feedback-text);
+  box-shadow: none;
+}
+.admin-layout.profile-editor[data-editor-theme='light'] > .modal-backdrop .confirm-dialog button.secondary-button:not(.destructive):disabled {
+  background: #ededf0;
+  border-color: #c7c7cf;
+  color: #666672;
+  opacity: 1;
+}
+@media (hover: hover) {
+  .admin-layout.profile-editor[data-editor-theme='light'] > .modal-backdrop .confirm-dialog button.secondary-button:not(.destructive):hover:not(:disabled) {
+    background: #e6e6eb;
+  }
+}
+.admin-layout.profile-editor[data-editor-theme='light'] button.destructive:not(:where(.profile-page *, .glass-preview *)) {
+  --destructive-border: #a91624;
+  --destructive-focus: var(--editor-feedback-focus);
+  --destructive-disabled-fill: #e4e4e8;
+  --destructive-disabled-border: #c7c7cf;
+  --destructive-disabled-text: #575761;
+  --destructive-disabled-icon: #575761;
+}
+.admin-layout.profile-editor[data-editor-theme='light'] :is(
+  .editor-actions-buttons button,
+  .profile-toast-close,
+  .confirm-dialog button,
+  .confirm-dialog input,
+  button.destructive
+):not(:where(.profile-page *, .glass-preview *)):focus-visible {
+  outline: 2px solid var(--editor-feedback-focus);
+}

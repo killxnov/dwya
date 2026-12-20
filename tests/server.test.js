@@ -47,7 +47,7 @@ test('owner login issues an HttpOnly SameSite session; CSRF comes from the authe
  const session=await request('/api/me',{headers:{Cookie:cookie}});assert.equal(session.status,200);csrf=(await session.json()).csrf;assert.equal(csrf.length,64);
 });
 test('auth addresses are private UI routes and opening logout keeps the session active',async()=>{
- for(const address of ['/login','/signin','/logout','/signup','/admin','/perfil','/perfil/preview']){
+ for(const address of ['/login','/signin','/logout','/signup','/gerenciar-site','/perfil','/perfil/preview']){
   const response=await request(address,{headers:headers()});
   assert.equal(response.status,200);
   assert.match(response.headers.get('x-robots-tag'),/noindex/);
@@ -56,17 +56,30 @@ test('auth addresses are private UI routes and opening logout keeps the session 
  assert.equal((await request('/api/me',{headers:headers()})).status,200);
  assert.equal((await request('/api/logout',{headers:headers()})).status,404);
  assert.equal((await request('/api/me',{headers:headers()})).status,200);
- for(const username of ['login','signin','logout','perfil','profile']){
+ for(const username of ['login','signin','logout','perfil','profile','gerenciar-site']){
   assert.equal(profileSchema.safeParse({...initialProfile,username}).success,false);
  }
 });
 
 test('profile settings and site administration use separate routes in local mode',async()=>{
- for(const [address,location] of [['/profile','/perfil'],['/admin/preview','/perfil/preview']]){
+ for(const [address,location] of [['/profile','/perfil']]){
   const response=await request(address,{redirect:'manual'});
   assert.equal(response.status,302);
   assert.equal(response.headers.get('location'),location);
  }
+ for(const address of ['/admin','/admin/preview','/gerenciar-site','/nao-existe','/nao/existe']){
+  const denied=await request(address,{redirect:'manual'});
+  assert.equal(denied.status,404,address);
+  assert.equal(denied.headers.get('location'),null);
+  assert.match(denied.headers.get('cache-control'),/no-store/);
+  assert.match(await denied.text(),/data-dwya-page="not-found"/);
+ }
+ const oldRoute=await request('/admin?kind=admin&username='+initialProfile.username,{headers:headers(),redirect:'manual'});
+ assert.equal(oldRoute.status,404);
+ assert.equal(oldRoute.headers.get('location'),null);
+ const publicPage=await request('/'+initialProfile.username);
+ assert.equal(publicPage.status,200);
+ assert.match(await publicPage.text(),new RegExp('<title>'+initialProfile.name+'</title>'));
  assert.equal((await request('/api/admin/overview')).status,401);
  const site=await request('/api/admin/overview',{headers:headers()});
  assert.equal(site.status,200);
@@ -74,7 +87,9 @@ test('profile settings and site administration use separate routes in local mode
  assert.equal((await request('/api/admin/profile',{headers:headers()})).status,404);
  const settings=await request('/api/profile-settings',{headers:headers()});
  assert.equal(settings.status,200);
- assert.equal((await settings.json()).canDeleteAccount,false);
+ const capabilities=await settings.json();
+ assert.equal(capabilities.canDeleteAccount,false);
+ assert.equal(capabilities.canAdministerSite,true);
  assert.equal((await request('/api/profile-settings/account',{method:'DELETE',headers:headers(),body:JSON.stringify({password})})).status,404);
 });
 

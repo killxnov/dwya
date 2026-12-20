@@ -1,0 +1,85 @@
+/* Shared opaque danger button. Existing buttons keep their icon and layout. */
+:is(button, a).destructive,
+.admin-layout.profile-editor button.destructive,
+.admin-layout.profile-editor button.destructive.editor-action-danger {
+  --destructive-text: #fff;
+  --destructive-icon: #fff;
+  --destructive-fill: #cf222e;
+  --destructive-hover: #dc2938;
+  --destructive-pressed: #ab1826;
+  --destructive-focus: #d78f9b;
+  --destructive-disabled-text: #b7b7c0;
+  --destructive-disabled-icon: #b7b7c0;
+  --destructive-disabled-fill: #2b2b30;
+  /* Keep the pre-existing editor-action hover rules on the same palette. */
+  --action-fill: var(--destructive-fill);
+  --action-ink: var(--destructive-text);
+  --action-edge: transparent;
+  --action-hover: var(--destructive-hover);
+  background: var(--destructive-fill);
+  border: 0;
+  color: var(--destructive-text);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+:is(button, a).destructive :where(svg) {
+  color: var(--destructive-icon);
+  flex: none;
+}
+:is(button, a).destructive.destructive--quiet,
+.admin-layout.profile-editor button.destructive.destructive--quiet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+:is(button, a).destructive.destructive--icon,
+.admin-layout.profile-editor button.destructive.destructive--icon {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 9px;
+}
+@media (pointer: coarse) {
+  :is(button, a).destructive.destructive--quiet,
+  .admin-layout.profile-editor button.destructive.destructive--quiet { min-height: 44px; }
+  :is(button, a).destructive.destructive--icon,
+  .admin-layout.profile-editor button.destructive.destructive--icon { width: 44px; min-width: 44px; height: 44px; }
+}
+@media (hover: hover) {
+  :is(button, a).destructive:not(:disabled, [aria-disabled="true"]):hover,
+  .admin-layout.profile-editor button.destructive:not(:disabled, [aria-disabled="true"]):hover,
+  .admin-layout.profile-editor button.editor-action.destructive:not(:disabled, [aria-disabled="true"]):hover,
+  .admin-layout.profile-editor .link-editor-heading button.destructive:not(:disabled, [aria-disabled="true"]):hover {
+    background: var(--destructive-hover);
+    color: var(--destructive-text);
+  }
+}
+:is(button, a).destructive:not(:disabled, [aria-disabled="true"]):active,
+.admin-layout.profile-editor button.destructive:not(:disabled, [aria-disabled="true"]):active,
+.admin-layout.profile-editor button.editor-action.destructive:not(:disabled, [aria-disabled="true"]):active,
+.admin-layout.profile-editor .link-editor-heading button.destructive:not(:disabled, [aria-disabled="true"]):active {
+  background: var(--destructive-pressed);
+  color: var(--destructive-text);
+}
+:is(button, a).destructive:focus-visible,
+.admin-layout.profile-editor button.destructive:focus-visible {
+  outline: 2px solid var(--destructive-focus);
+  outline-offset: 3px;
+}
+:is(button, a).destructive:is(:disabled, [aria-disabled="true"]),
+.admin-layout.profile-editor button.destructive:is(:disabled, [aria-disabled="true"]),
+.admin-layout.profile-editor button.destructive.editor-action-danger:is(:disabled, [aria-disabled="true"]) {
+  --destructive-icon: var(--destructive-disabled-icon);
+  background: var(--destructive-disabled-fill);
+  color: var(--destructive-disabled-text);
+  cursor: not-allowed;
+  opacity: 1;
+}
