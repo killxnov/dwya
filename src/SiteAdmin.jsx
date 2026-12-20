@@ -1,9 +1,21 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Settings2, ShieldCheck } from 'lucide-react';
 import { api } from './api';
+import SettingsSection from './SettingsSection';
+import ProfileSidebar from './ProfileSidebar';
+import { readEditorTheme, storeEditorTheme } from './editor-theme.js';
+import './profile-editor.css';
+import './editor-actions.css';
+import './editor-light.css';
+
+const sections = [['site', Settings2, 'Configurações do site']];
+const stayHere = () => {};
 
 export default function SiteAdmin(){
  const [overview,setOverview]=useState(null),[error,setError]=useState('');
+ const [sidebarPinned,setSidebarPinned]=useState(false),[mobileMenuOpen,setMobileMenuOpen]=useState(false);
+ const [editorTheme,setEditorTheme]=useState(()=>{try{return readEditorTheme(window.localStorage);}catch{return 'dark';}});
+ useEffect(()=>{try{storeEditorTheme(window.localStorage,editorTheme);}catch{}},[editorTheme]);
  useEffect(()=>{
   let active=true;
   api('/api/admin/overview',{cache:'no-store'}).then(data=>{if(active)setOverview(data);}).catch(err=>{
@@ -13,20 +25,20 @@ export default function SiteAdmin(){
   });
   return ()=>{active=false;};
  },[]);
- if(error)return <div className="loading-screen"><h1>Acesso à administração</h1><p role="alert">{error}</p><a className="secondary-button" href="/perfil"><ArrowLeft size={16}/>Ir para minhas configurações</a></div>;
- if(!overview)return <div className="loading-screen"><span className="loader"/>Abrindo a administração…</div>;
- return <div className="admin-layout" data-theme="dark">
-  <aside className="admin-sidebar">
-   <div className="sidebar-caption">Administração</div>
-   <nav aria-label="Seções administrativas"><button type="button" className="active" aria-current="page"><Settings2 size={18}/>Configurações do site</button></nav>
-   <div className="sidebar-bottom"><a href="/perfil">Meu perfil</a><a href="/logout">Sair da conta</a></div>
-  </aside>
-  <div className="admin-workspace">
-   <header className="admin-header"><div><span className="eyebrow">ADMINISTRAÇÃO DO SITE</span><h1>Configurações do site</h1></div></header>
-   <main className="admin-main">
-    <div className="section-intro"><h2>Visão geral</h2><p>Configurações que se aplicam a todo o dwya.</p></div>
-    <section className="editor-card"><h3>Cadastro público</h3><p>{overview.registrationEnabled?'Ativo':'Desativado'}</p></section>
-    <section className="editor-card"><h3>Modo de operação</h3><p>{overview.projectMode==='cloud'?'Supabase':'Local'}</p></section>
+ if(error)return <div className="loading-screen editor-loading" data-editor-theme={editorTheme}><h1>Acesso à administração</h1><p role="alert">{error}</p><a className="secondary-button" href="/perfil"><ArrowLeft size={16}/>Ir para minhas configurações</a></div>;
+ if(!overview)return <div className="loading-screen editor-loading" data-editor-theme={editorTheme}><span className="loader"/>Abrindo a administração…</div>;
+ return <div className="admin-layout profile-editor" data-theme={editorTheme} data-editor-theme={editorTheme}
+  data-sidebar-pinned={sidebarPinned||undefined}>
+  <ProfileSidebar siteAdmin tabs={sections} tab="site" onTabChange={stayHere}
+   editorTheme={editorTheme} onToggleEditorTheme={()=>setEditorTheme(theme=>theme==='light'?'dark':'light')}
+   pinned={sidebarPinned} onTogglePinned={()=>setSidebarPinned(pinned=>!pinned)}
+   mobileOpen={mobileMenuOpen} onMobileOpenChange={setMobileMenuOpen}/>
+  <div className="admin-workspace" inert={mobileMenuOpen}>
+   <main className="admin-main" aria-labelledby="editor-section-heading">
+    <SettingsSection title="Visão geral" description="Configurações que se aplicam a todo o dwya.">
+    <section className="editor-card"><h2>Cadastro público</h2><p>{overview.registrationEnabled?'Ativo':'Desativado'}</p></section>
+    <section className="editor-card"><h2>Modo de operação</h2><p>{overview.projectMode==='cloud'?'Supabase':'Local'}</p></section>
+    </SettingsSection>
     <p className="info-note"><ShieldCheck size={17}/>As configurações do perfil pessoal ficam em Meu perfil.</p>
    </main>
   </div>

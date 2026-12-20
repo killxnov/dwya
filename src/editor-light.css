@@ -7,6 +7,7 @@
  --border: #d6d6de;
  --editor-ink: #202025;
  --editor-surface: #fff;
+ --editor-panel: #fff;
  --editor-subtle: #f5f5f7;
  --editor-line: #d9d9e0;
  --editor-muted: #565661;
@@ -20,8 +21,7 @@
 .editor-loading[data-editor-theme="light"] h1 { color: #202025; }
 .editor-loading[data-editor-theme="light"] .loader { border-color: #d6d6de; border-top-color: #6b6b76; }
 .profile-editor[data-editor-theme="light"] .editor-card {
- background: var(--editor-surface);
- border-color: var(--editor-line);
+ background: var(--editor-panel);
 }
 .admin-layout.profile-editor[data-editor-theme="light"] :is(.admin-main,.confirm-dialog) :is(input:not(:is([type=checkbox],[type=range],[type=color],[type=file])),textarea,select) {
  background: var(--editor-subtle);
@@ -62,7 +62,7 @@
  border-color: #9a9aa6;
  color: #202025;
 }
-.profile-editor[data-editor-theme="light"] :is(.glass-preview-caption,.glass-preview-caption span,.published-at,.section-intro p) { color: var(--editor-muted); }
+.profile-editor[data-editor-theme="light"] :is(.glass-preview-caption,.glass-preview-caption span,.published-at,.settings-heading p) { color: var(--editor-muted); }
 .profile-editor[data-editor-theme="light"] .editor-color {
  --editor-checkers: conic-gradient(#e2e2e8 25%, #c8c8d2 0 50%, #e2e2e8 0 75%, #c8c8d2 0) 0 0 / 10px 10px;
 }
@@ -83,6 +83,12 @@
  box-shadow: 0 14px 30px #22223730;
 }
 .profile-editor[data-editor-theme="light"] :is(.editor-color-summary small,.editor-color-slider output,.editor-color-hex-label,.editor-color-error) { color: var(--editor-muted); }
+/* Match the dark particles already drawn by the light editor theme. */
+.profile-editor[data-editor-theme="light"] .effect-stage {
+ background: #fff;
+ border-color: var(--editor-line);
+}
+.profile-editor[data-editor-theme="light"] .effect-stage > span { color: var(--editor-muted); }
 .profile-editor[data-editor-theme="light"] .range-field input[type=range] {
  --slider-track: #c8c8d2;
  --slider-fill: #626272;

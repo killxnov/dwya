@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
 import { iconLabels, iconMap, SocialIcon } from './icons';
+import SettingsSection from './SettingsSection';
 import './editor-links.css';
 
 const names = {
@@ -145,11 +146,8 @@ export default function EditorLinks({ links, updateLinks, updateLink, moveLink, 
     updateLinks(links.filter(link => link.id !== item.id));
   }
 
-  return <>
-    <div className="section-intro with-action">
-      <div><h1 id="editor-section-heading">Redes e links</h1><p>Organize, destaque ou oculte os links do seu perfil.</p></div>
-      <button ref={addTrigger} type="button" className="secondary-button" disabled={links.length >= 30} onClick={addLink}><Plus size={16} aria-hidden="true"/>Adicionar link</button>
-    </div>
+  return <SettingsSection title="Redes e links" description="Organize, destaque ou oculte os links do seu perfil."
+    action={<button ref={addTrigger} type="button" className="secondary-button" disabled={links.length >= 30} onClick={addLink}><Plus size={16} aria-hidden="true"/>Adicionar link</button>}>
     {links.length ? <ul className="editor-link-list">
       {links.map((link,index) => <LinkRow key={link.id} link={link} index={index} total={links.length}
         expanded={openId === link.id} focusAddress={newId === link.id}
@@ -161,5 +159,5 @@ export default function EditorLinks({ links, updateLinks, updateLink, moveLink, 
         }}
         {...{ updateLink, moveLink, UploadField, onUploadError }}/>)}
     </ul> : <div className="editor-card empty-links">Adicione seu primeiro link para exibi-lo no perfil.</div>}
-  </>;
+  </SettingsSection>;
 }

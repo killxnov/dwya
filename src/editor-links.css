@@ -1,23 +1,21 @@
 .profile-editor .editor-link-list {
   display: grid;
-  gap: .65rem;
+  gap: clamp(.65rem, 1.3vw, 1rem);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .profile-editor .editor-link-row {
   min-width: 0;
-  border: 1px solid #29292d;
-  border-radius: 1rem;
-  background: #141416;
+  border-radius: var(--editor-panel-radius);
+  background: var(--editor-panel);
 }
-.profile-editor .editor-link-row[data-open="true"] { border-color: #444449; }
 .profile-editor .editor-link-summary {
   display: grid;
   grid-template-columns: minmax(0,1fr) auto;
   align-items: center;
   gap: .5rem;
-  padding: .45rem .65rem;
+  padding: .6rem clamp(.7rem, 2vw, 1.15rem);
 }
 .profile-editor .editor-link-expand {
   display: grid;
@@ -90,12 +88,7 @@
 
 /* The editor theme is independent from the theme of the published profile. */
 .profile-editor[data-editor-theme='light'] .editor-link-row {
-  background: #fff;
-  border-color: #d9d9df;
   color: #202025;
-}
-.profile-editor[data-editor-theme='light'] .editor-link-row[data-open='true'] {
-  border-color: #a2a2ac;
 }
 .profile-editor[data-editor-theme='light'] .editor-link-expand { color: #202025; }
 .profile-editor[data-editor-theme='light'] .editor-link-expand:hover { background: #f0f0f3; }

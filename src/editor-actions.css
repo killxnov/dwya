@@ -98,3 +98,5 @@
  transform: translateY(-50%); color: #74747b; pointer-events: none; line-height: 1;
 }
 .admin-layout.profile-editor .profile-details-editor .profile-handle-input input { padding-inline-start: 31px; }
+
+.profile-editor .settings-section + .published-at { margin-block-start: 18px; }
