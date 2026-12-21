@@ -1,56 +1,116 @@
-# dwya — perfis por username
+# dwya.lat
 
-A produção usa **Vercel Functions + Supabase Auth, Postgres e Storage**. SQLite abaixo é somente o modo local legado.
+Plataforma autoral de identidade digital desenvolvida por Daniel Batista dos Santos, estudante de Análise e Desenvolvimento de Sistemas (ADS) pela PUCRS Online.
 
-- `/`: página escura com entrada animada de dwya.
-- `/:username`: perfil público independente, com metadados de compartilhamento renderizados no servidor.
-- `/perfil` (`/profile` redireciona): área pessoal para editar, publicar e, no Supabase, excluir a própria conta com a senha atual.
-- `/admin`: visão administrativa do site; no Supabase, conceda acesso configurando `SITE_ADMIN_IDS` apenas no servidor, com UUIDs verificados de contas administrativas. No SQLite, só o proprietário único entra e sua exclusão não fica disponível no painel.
-- `/login` e `/signin`: formulário de entrada; após a autenticação, abrem `/perfil` por padrão.
-- `/logout`: tela de confirmação; só encerra a sessão via `POST /api/logout` com proteção CSRF.
-- `/api/*`: API Node na Vercel; não depende de um processo Express permanente ou disco local.
+[Site oficial](https://dwya.lat) · [Case no portfólio](https://dwyaport.vercel.app/insights/dwya) · [LinkedIn](https://www.linkedin.com/in/bdans/)
 
-## Produção
+![Prévia da página inicial da plataforma](docs/home.png)
 
-### Cadastro e login por usuário
+## Objetivo
 
-`/signup` permite criar uma conta com usuário, e-mail e senha. Novos nomes de usuário têm de 1 a 14 caracteres, e a senha deve ter pelo menos 8. A disponibilidade do nome é verificada no servidor em cada cadastro, e o banco garante a unicidade do nome de login. O login aceita usuário ou e-mail. O nome de login é fixo e separado do endereço público se o usuário mudar o perfil depois. O cadastro cria um rascunho privado sem links; não publica um perfil automaticamente. O modo SQLite legado continua só com login por e-mail.
+O dwya concentra a apresentação pessoal, a biografia e os principais links de uma pessoa em uma página pública com endereço próprio. A interface editorial permite organizar informações, personalizar a aparência e atualizar o perfil de maneira responsiva.
 
-Antes de ativar em cada ambiente, aplique as migrações, configure `SUPABASE_SECRET_KEY` (chave de backend do Supabase, nunca `VITE_*`) e verifique SMTP e limites de envio. Em **Auth → Email Templates → Confirm signup**, use [o modelo de confirmação por código](supabase/templates/confirmation.html), com `{{ .Token }}` e sem `{{ .ConfirmationURL }}`; mantenha a confirmação de e-mail obrigatória. Depois, defina `ENABLE_PUBLIC_SIGNUP=true`. A API verifica o código no servidor e não cria uma sessão no navegador nessa etapa. Teste a entrega de e-mail com uma conta de teste antes de habilitar para visitantes.
+O desafio de desenvolvimento envolve coordenar a experiência pública com a área autenticada, publicar alterações de forma consistente e manter os dados privados isolados dos perfis publicados.
 
-Configure na Vercel: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SESSION_COOKIE_KEY` e `APP_ORIGIN` (origem HTTPS exata). A chave publicável não é um segredo. Nenhuma service-role é enviada ao navegador ou necessária no runtime. O arquivo `vercel.json` configura funções, rotas, imagens e metadados.
+## Funcionalidades
 
-`SESSION_COOKIE_KEY` deve conter 32 bytes aleatórios em base64url e ficar somente no backend (nunca `VITE_*`). Gere um valor independente por ambiente com `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"` e salve-o como segredo nesse ambiente. Cookies antigos exigem novo login; trocar a chave invalida as sessões anteriores. As sessões Supabase são assinadas (JWS HS256) e cifradas (JWE AES-256-GCM), com chaves derivadas separadamente. O React não recebe credenciais de sessão; `/api/me` só fornece o nonce CSRF necessário para operações de escrita. O modo SQLite mantém IDs opacos e revogação no servidor.
+- Cadastro por username, e-mail e senha quando habilitado, com confirmação de e-mail.
+- Login por username ou e-mail.
+- Perfil público com identidade, avatar, links, biografia, disponibilidade, metadados de compartilhamento e tema personalizável.
+- Editor privado para organizar links, imagens, cores, efeitos e informações de perfil.
+- Barra de salvamento exibida quando há alterações pendentes. Ao salvar, o editor persiste o rascunho e solicita a publicação; a confirmação indica que as alterações foram aplicadas.
+- Prévia privada e rotas públicas geradas por username.
+- Validação de entradas e tratamento de arquivos de imagem com conversão para WebP.
 
-A migração em `supabase/migrations/` cria perfis públicos, rascunhos privados, publicação transacional e políticas RLS por proprietário. Somente o próprio usuário consegue ler/alterar seu rascunho. Cada username é único; nomes de rotas do sistema são reservados. A publicação troca o endereço se o username mudar. O endereço anterior deixa de existir.
+## Arquitetura
 
-O perfil atual foi migrado para `/bmw`, incluindo imagens e rascunho. As credenciais existentes foram preservadas no Supabase Auth. A função temporária de migração foi desativada após o uso. O backup SQLite anterior permanece apenas em `data/`, fora do Git.
+| Camada | Tecnologia e responsabilidade |
+| --- | --- |
+| Interface | React 19, Vite 6, CSS e WebGL para componentes, temas, edição e animações. |
+| API | Node.js e Express 5, com endpoints HTTP e adaptação para Vercel Functions. |
+| Autenticação | Supabase Auth, cookies HTTP-only, JWS/JWE via jose e proteção contra CSRF. |
+| Persistência | PostgreSQL no Supabase, migrações SQL e políticas Row Level Security por proprietário. |
+| Mídia | Supabase Storage e Sharp para validação e conversão de arquivos. |
+| Validação | Zod e testes automatizados de autenticação, publicação, sessão, regras de username e aparência. |
+| Desenvolvimento local | SQLite em modo legado de proprietário único, útil para testes isolados. |
 
-Uploads em produção aceitam até **4 MB**, abaixo do limite de requisição da Vercel, e são validados/convertidos para WebP no servidor. O Storage usa diretórios por UUID de usuário. Imagens são públicas por URL; rascunhos são privados. Sessões ficam em cookies HttpOnly, Secure e SameSite=Strict, com verificação de origem e CSRF. O limite de login é controlado pelo Supabase Auth.
+Fluxo de edição:
 
-## Criar outros perfis
+1. A pessoa autentica-se pelo formulário de login.
+2. A API carrega os dados do próprio perfil e verifica as permissões.
+3. O editor identifica alterações e valida os campos.
+4. O salvamento envia o rascunho e, após confirmação, solicita a publicação.
+5. A API pública consulta o perfil publicado por username.
 
-O cadastro público é controlado por `ENABLE_PUBLIC_SIGNUP`; novos usuários confirmam o e-mail antes de entrar em `/perfil` para publicar. O comando local `admin:create` gerencia somente o SQLite legado.
+## Executar localmente
 
-## Desenvolvimento
+Requisitos: Node.js 22.13 ou superior e npm.
 
-Com as variáveis Supabase no .env, `npm run dev` usa o mesmo banco remoto — alterações e publicações afetam o projeto conectado. Para testes isolados, não configure SUPABASE_URL; `npm test` usa bancos temporários separados. Para outro projeto Supabase, ajuste também o destino de /media em vercel.json.
+```bash
+npm ci
+npm test
+npm run build
+```
 
-## Verificação
+Para iniciar o servidor de desenvolvimento no modo isolado, copie o arquivo .env.example para .env e preencha apenas as configurações necessárias ao modo local descrito ao final deste documento.
 
-Build e 12 testes de integração locais, mais testes contra a API Supabase para login, rascunho privado, CSRF, salvamento, logout, perfil público e imagens migradas. O advisor de RLS não apontou exposição de tabelas; o Supabase sinaliza a opção de detecção de senhas vazadas desativada.
+```bash
+npm run dev
+```
+
+O endereço local padrão é http://localhost:3000. Para desenvolver integrado ao Supabase, utilize um ambiente de teste independente.
+
+## Configuração da produção
+
+A aplicação é preparada para Vercel Functions com Supabase Auth, PostgreSQL e Storage. Aplique as migrações de supabase/migrations no ambiente correspondente e configure as variáveis necessárias no painel de hospedagem.
+
+| Variável | Finalidade |
+| --- | --- |
+| SUPABASE_URL | Endereço do projeto Supabase. |
+| SUPABASE_PUBLISHABLE_KEY | Chave publicável usada pelas operações com RLS. |
+| SUPABASE_SECRET_KEY | Credencial privilegiada usada exclusivamente no servidor em operações que exigem esse acesso. |
+| SESSION_COOKIE_KEY | Segredo independente por ambiente para assinatura, criptografia e proteção da sessão. |
+| APP_ORIGIN | Origem HTTPS exata da aplicação. |
+| ENABLE_PUBLIC_SIGNUP | Habilita o cadastro público quando a configuração necessária está disponível. |
+| SITE_ADMIN_IDS | Configuração privada do servidor para administradores autorizados. |
+
+O arquivo .env.example serve como modelo de configuração. Preencha segredos apenas no ambiente local ignorado pelo Git ou no painel de variáveis protegidas. A chave de sessão deve ter 32 bytes aleatórios em base64url.
+
+Para habilitar cadastro, configure a confirmação de e-mail por código com o modelo em supabase/templates/confirmation.html e valide o fluxo em ambiente de teste antes de permitir novos usuários.
+
+## Segurança e privacidade
+
+As APIs de escrita verificam autenticação, origem e token CSRF. A sessão do Supabase é encapsulada com assinatura JWS (HS256) e criptografia JWE (AES-256-GCM), com chaves derivadas separadamente. As migrações incluem políticas RLS para rascunhos e perfis, e a publicação é tratada por uma operação transacional do banco.
+
+Uploads são limitados, validados e convertidos para WebP. Os arquivos de mídia publicados no Storage podem ser acessados por URL. Use apenas imagens destinadas a divulgação em perfis públicos.
+
+A suíte de testes inclui contas, autenticação, sessão, username, compatibilidade dos ícones, aparência, rascunho e servidor local.
+
+## Organização do código
+
+- src/ — interface React e editor de perfis.
+- server/ — API, autenticação, validação, sessão e integração Supabase/SQLite.
+- api/ — funções e renderização server-side em Vercel.
+- supabase/ — migrações e modelo de confirmação de cadastro.
+- tests/ — testes automatizados.
+
+## Desenvolvimento e ferramentas
+
+O projeto é mantido com Git e GitHub. Vercel e Supabase integram o ambiente de produção. ChatGPT e Codex são ferramentas de apoio à pesquisa, documentação e revisão técnica.
+
+Autor: [Daniel Batista dos Santos](https://github.com/killxnov) · [Portfólio](https://dwyaport.vercel.app/).
 
 ---
 
 ## Documentação do modo local legado
 
-# Primordial
+### Primordial (modo local legado)
 
 Perfil pessoal e central de links com estética monocromática, liquid glass e painel privado. A proposta segue o formato de páginas de perfil como [zyo.se](https://zyo.se) e [guns.lol](https://guns.lol): uma identidade pessoal, com fundo imersivo e todos os seus links em um lugar.
 
 Aplicação de proprietário único, construída com React, Vite, Express e SQLite real. Imagens e fontes são locais; o perfil não depende de serviços externos para carregar. Não há cadastro público, senha padrão ou botão de administração no perfil.
 
-## Executar localmente
+### Executar localmente
 
 Requer Node.js **22.13 ou superior**; recomendamos Node.js 24 LTS. No Node 22, `node:sqlite` pode exibir um aviso de API experimental.
 
@@ -97,7 +157,7 @@ O navegador avisa ao sair com alterações não salvas. A preferência de tema d
 
 Não há segredos em variáveis `VITE_*`, senha fixa no código ou chave de sessão que precise ser enviada ao cliente. As sessões usam tokens aleatórios fortes; apenas seus hashes ficam no SQLite.
 
-## Publicar com domínio próprio — Docker + HTTPS
+### Publicar com domínio próprio — Docker + HTTPS
 
 Requer uma máquina com Docker Compose, volume persistente e portas 80/443 disponíveis. Aponte o registro DNS A (e AAAA, se aplicável) do domínio para essa máquina.
 
@@ -217,3 +277,4 @@ public/               Imagens e fontes locais
 Paisagem e retrato de exemplo: [Unsplash — paisagem](https://images.unsplash.com/photo-1464822759023-fed622ff2c3b) e [Unsplash — retrato](https://images.unsplash.com/photo-1472099645785-5658abf4ff4e), distribuídos conforme a [licença Unsplash](https://unsplash.com/license). Substitua-os pelo painel. Fonte [Inter](https://rsms.me/inter/), licença SIL OFL incluída em `public/fonts/OFL.txt`. Ícones [Lucide](https://lucide.dev/), ISC; o símbolo X é desenhado em SVG. As marcas das redes sociais pertencem aos seus respectivos titulares.
 
 Referências de implementação: [segurança em produção no Express](https://expressjs.com/en/advanced/best-practice-security/) e [SQLite no Node.js](https://nodejs.org/api/sqlite.html).
+
