@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AuthActionError, AuthLoading, AuthPending, AuthFieldWarning, AuthPassword, AuthShell, AuthSubmit, useAuthWarnings, warningAttributes } from './AuthShell';
 import { api } from './api';
+import { usernameError } from './username-rules';
 
 export default function Signup() {
   const [enabled, setEnabled] = useState(null);
@@ -31,8 +32,8 @@ export default function Signup() {
     if (pendingEmail) {
       if (!/^\d{6,10}$/.test(code)) next.code = 'Informe o código numérico de 6 a 10 dígitos.';
     } else {
-      if (username.length < 1 || username.length > 14) next.username = 'O nome de usuário precisa ter de 1 a 14 caracteres.';
-      else if (!/^[a-z0-9][a-z0-9_.-]*$/i.test(username)) next.username = 'Comece com letra ou número. Use apenas letras sem acento, números, ponto, hífen ou sublinhado.';
+      const usernameIssue = usernameError(username);
+      if (usernameIssue) next.username = usernameIssue;
       if (!email || form.elements.email.validity.typeMismatch || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) next.email = 'Informe um e-mail válido.';
       if (password.length < 8) next.password = 'A senha precisa ter pelo menos 8 caracteres.';
     }

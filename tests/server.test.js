@@ -174,6 +174,19 @@ test('publishing makes the saved draft public and updates metadata',async()=>{
  assert.equal(published.name,'Ana $& Lia');assert.equal(published.links.length,profile.links.length-1);assert.ok(published.links.every(l=>l.visible));
  const html=await (await fetch(origin+'/'+profile.username)).text();assert.match(html,/<title>Ana \$&amp; Lia<\/title>/);assert.match(html,/property="og:title" content="Título atualizado"/);assert.match(html,/property="og:image"/);
 });
+test('profile editor rejects new hyphenated names and publishes an allowed dotted URL',async()=>{
+ const endpoint='/api/profile-settings';
+ const fixture={...structuredClone(initialProfile),username:'new-name'};
+ const put=()=>request(endpoint,{method:'PUT',headers:headers(),body:JSON.stringify(fixture)});
+ assert.equal((await put()).status,400);
+ fixture.username='.Dan_23';
+ assert.equal((await put()).status,200);
+ assert.equal((await request(endpoint+'/publish',{method:'POST',headers:headers()})).status,200);
+ const response=await request('/.dan_23');
+ assert.equal(response.status,200);
+ const published=await (await request('/api/profiles/.dan_23')).json();
+ assert.equal(published.profile.username,'.dan_23');
+});
 test('logout revokes the stored session immediately',async()=>{
  assert.equal((await request('/api/logout',{method:'POST',headers:headers()})).status,200);
  assert.equal((await request('/api/profile-settings',{headers:headers()})).status,401);

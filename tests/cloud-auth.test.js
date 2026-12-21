@@ -259,7 +259,7 @@ test('already used usernames are rejected on every attempt before sending email'
 test('a concurrent uniqueness conflict still rejects the duplicate username',async()=>{
   uniqueConflict=true;
   try{
-    const response=await registerName('competing-name');
+    const response=await registerName('competing.name');
     assert.equal(response.status,409);
     assert.match((await response.json()).error,/em uso/);
     assert.equal(response.headers.getSetCookie().length,0);

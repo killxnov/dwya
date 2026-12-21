@@ -7,6 +7,7 @@ import EditorColor from './EditorColor';
 import GlassPreview from './GlassPreview';
 import { getProfileButtonFinish } from './profile-button-finish.js';
 import SettingsSection from './SettingsSection';
+import { USERNAME_MAX, usernameError } from './username-rules';
 import './profile-editor.css';
 import './profile-toast.css';
 import './destructive.css';
@@ -62,6 +63,7 @@ function ProfileToast({ notice, onDismiss, passive }) {
 export default function ProfileSettings({ initialLogout = false }){
  const [checking,setChecking]=useState(true),[profile,setProfile]=useState(null),[tab,setTab]=useState('profile'),[error,setError]=useState(''),[notice,setNotice]=useState(null),[busy,setBusy]=useState(false),[savedSnapshot,setSavedSnapshot]=useState(null),[saving,setSaving]=useState(false),[saveError,setSaveError]=useState(''),[fieldIssues,setFieldIssues]=useState({}),[publication,setPublication]=useState({at:null,username:null});
  const saveLock=useRef(false);
+ const savedUsername=useRef(null);
  const dirty=profile!==null&&savedSnapshot!==null&&snapshotProfile(profile)!==savedSnapshot;
  const actionsVisible=dirty||saving;
  const [canAdministerSite,setCanAdministerSite]=useState(false);
@@ -96,7 +98,7 @@ export default function ProfileSettings({ initialLogout = false }){
   let active=true;
   api('/api/profile-settings',{cache:'no-store'}).then(d=>{
    if(!active)return;
-   setSavedSnapshot(snapshotProfile(d.profile));setProfile(d.profile);setPublication({at:d.publishedAt,username:d.publishedUsername});setCanDeleteAccount(d.canDeleteAccount===true);setCanAdministerSite(d.canAdministerSite===true);
+   savedUsername.current=d.profile.username;setSavedSnapshot(snapshotProfile(d.profile));setProfile(d.profile);setPublication({at:d.publishedAt,username:d.publishedUsername});setCanDeleteAccount(d.canDeleteAccount===true);setCanAdministerSite(d.canAdministerSite===true);
   }).catch(e=>{
    if(!active)return;
    if(e.status===401){location.replace('/login');return;}
@@ -115,6 +117,13 @@ export default function ProfileSettings({ initialLogout = false }){
  function move(index,direction){const links=[...profile.links];[links[index],links[index+direction]]=[links[index+direction],links[index]];update('links',links);}
  async function save(){
   if(busy||saveLock.current||!dirty)return;
+  const issue=profile.username===savedUsername.current?null:usernameError(profile.username);
+  if(issue){
+   setFieldIssues({username:issue});setSaveError(issue);
+   if(tab!=='profile')setTab('profile');
+   requestAnimationFrame(()=>document.getElementById('profile-username')?.focus());
+   return;
+  }
   saveLock.current=true;setSaving(true);setSaveError('');setFieldIssues({});dismissNotice();
   const submitted=profile;
   const originalFieldTab=tab;
@@ -126,6 +135,7 @@ export default function ProfileSettings({ initialLogout = false }){
    const result=await adminMutation('/api/profile-settings/publish',{method:'POST'});
    if(result?.ok!==true)throw new Error('O servidor não confirmou a publicação.');
    const username=submitted.username.trim().toLowerCase();
+   savedUsername.current=username;
    setSavedSnapshot(snapshotProfile({...submitted,username}));
    setProfile(current=>current.username===submitted.username?{...current,username}:current);
    setPublication({at:result.updatedAt,username});
@@ -136,7 +146,7 @@ export default function ProfileSettings({ initialLogout = false }){
     const issues={};
     if(e.status===400&&/(^|\s)name:/i.test(reason))issues.name='Informe um nome para o seu perfil.';
     if(e.status===409)issues.username='Este nome de usuário já está em uso.';
-    else if(/(^|\s)username:/i.test(reason))issues.username=reason.includes('reservado')?'Escolha um nome que não seja reservado.':'Use letras sem acentos, números, ponto, hífen ou sublinhado.';
+    else if(/(^|\s)username:/i.test(reason))issues.username=usernameError(submitted.username) || 'Confira o nome de usuário.';
     if(Object.keys(issues).length){
      setFieldIssues(issues);
      reason=Object.values(issues).join(' ');
@@ -192,7 +202,7 @@ export default function ProfileSettings({ initialLogout = false }){
      onLogout={()=>{setMobileMenuOpen(false);setLogoutError('');setLogoutConfirm(true);}}/>
    <div className="admin-workspace" inert={workspaceBlocked}>
    <main className="admin-main" aria-labelledby="editor-section-heading" inert={busy||saving}>
-   {tab==='profile'&&<SettingsSection title="Seu perfil" description="Edite suas informações."><section className="editor-card profile-details-editor"><UploadField label="Foto de perfil" kind="avatar" value={profile.avatar} onChange={v=>update('avatar',v)} onError={uploadError}/><div className="form-grid"><Field id="profile-name" label="Nome" error={fieldIssues.name} maxLength={60} value={profile.name} onChange={e=>update('name',e.target.value)}/><Field id="profile-username" label="Nome de usuário" error={fieldIssues.username} prefix="@" maxLength={40} value={profile.username} onChange={e=>update('username',e.target.value)}/></div><Field label="Como você se define?" maxLength={80} value={profile.role} onChange={e=>update('role',e.target.value)} placeholder="Criativo por natureza"/><Field label="Biografia" help={`${profile.bio.length}/240 caracteres`}><textarea maxLength={240} rows={3} value={profile.bio} onChange={e=>update('bio',e.target.value)}/></Field><Field label="Localização" maxLength={80} value={profile.location} onChange={e=>update('location',e.target.value)}/></section></SettingsSection>}
+   {tab==='profile'&&<SettingsSection title="Seu perfil" description="Edite suas informações."><section className="editor-card profile-details-editor"><UploadField label="Foto de perfil" kind="avatar" value={profile.avatar} onChange={v=>update('avatar',v)} onError={uploadError}/><div className="form-grid"><Field id="profile-name" label="Nome" error={fieldIssues.name} maxLength={60} value={profile.name} onChange={e=>update('name',e.target.value)}/><Field id="profile-username" label="Nome de usuário" error={fieldIssues.username} prefix="@" maxLength={Math.max(USERNAME_MAX,savedUsername.current?.length||0)} value={profile.username} onChange={e=>update('username',e.target.value)}/></div><Field label="Como você se define?" maxLength={80} value={profile.role} onChange={e=>update('role',e.target.value)} placeholder="Criativo por natureza"/><Field label="Biografia" help={`${profile.bio.length}/240 caracteres`}><textarea maxLength={240} rows={3} value={profile.bio} onChange={e=>update('bio',e.target.value)}/></Field><Field label="Localização" maxLength={80} value={profile.location} onChange={e=>update('location',e.target.value)}/></section></SettingsSection>}
    {tab==='links'&&<EditorLinks links={profile.links} updateLinks={next=>update('links',next)} updateLink={link} moveLink={move} UploadField={UploadField} onUploadError={uploadError}/>}
    {tab==='appearance'&&<SettingsSection title="Aparência" description="Personalize as cores, o fundo e a textura do seu perfil."><section className="editor-card"><h2>Fundo & enquadramento</h2><UploadField label="Imagem de fundo" value={profile.appearance.banner} onChange={v=>appearance('banner',v)} onError={uploadError}/>{profile.appearance.banner&&<><div className="crop-previews"><div><span>Computador</span><img src={profile.appearance.banner} style={{objectPosition:`50% ${profile.appearance.bannerDesktop}%`}} alt="Enquadramento para computador"/></div><div><span>Celular</span><img src={profile.appearance.banner} style={{objectPosition:`50% ${profile.appearance.bannerMobile}%`}} alt="Enquadramento para celular"/></div></div><Range label="Posição vertical · computador" value={profile.appearance.bannerDesktop} onChange={v=>appearance('bannerDesktop',v)}/><Range label="Posição vertical · celular" value={profile.appearance.bannerMobile} onChange={v=>appearance('bannerMobile',v)}/><Range label="Intensidade do gradiente" value={profile.appearance.gradient} onChange={v=>appearance('gradient',v)}/></>}</section><section className="editor-card"><h2>Cor & luz</h2><div className="field"><span id="default-theme-label">Tema do perfil</span><div className="theme-options" role="group" aria-labelledby="default-theme-label">{[['dark','Escuro',Moon],['light','Claro',Sun]].map(([id,label,Icon])=><button key={id} type="button" aria-pressed={profile.appearance.defaultTheme===id} onClick={()=>appearance('defaultTheme',id)}><Icon size={16} aria-hidden="true"/>{label}</button>)}</div><small>O tema escolhido aqui vale para todos os visitantes depois de salvar.</small></div><div className="profile-accent-field"><EditorColor label="Detalhes" value={profile.appearance.accent} onChange={v=>appearance('accent',v)}/></div></section><section className="editor-card glass-style-section"><h2>Estilo dos botões</h2><div className="field"><span id="profile-finish-label">Acabamento do perfil público</span><div className="theme-options finish-options" role="group" aria-labelledby="profile-finish-label">{[['matte','Fosco',Circle],['glass','Liquid Glass',Layers],['metal','Metal líquido',Droplet]].map(([id,label,Icon])=><button key={id} type="button" aria-pressed={getProfileButtonFinish(profile.appearance)===id} onClick={()=>appearance('buttonFinish',id)}><Icon size={16} aria-hidden="true"/><span>{label}</span></button>)}</div>{getProfileButtonFinish(profile.appearance)==='metal'&&<small>Reflexo metálico com visual fixo, sem controles extras.</small>}</div><GlassPreview appearance={profile.appearance} links={profile.links}/>{getProfileButtonFinish(profile.appearance)==='glass'&&<div className="glass-style-ranges"><Range label="Opacidade do vidro" value={profile.appearance.glass} min={8} max={90} onChange={v=>appearance('glass',v)}/><Range label="Desfoque do vidro" value={profile.appearance.blur} max={40} suffix="px" onChange={v=>appearance('blur',v)}/></div>}</section></SettingsSection>}
    {tab==='effects'&&<SettingsSection title="Partículas" description="Detalhes sutis que dão vida ao fundo."><section className="editor-card"><div className="effect-stage"><Particles settings={profile.appearance}/><span>{profile.appearance.effect==='none'?'Escolha um efeito abaixo':'Prévia ao vivo'}</span></div><div className="effect-selector" role="group" aria-label="Tipo de partícula">{[['none','Sem efeito',Circle],['rain','Chuva',Slash],['snow','Neve',Snowflake],['orbs','Esferas',CircleDot]].map(([id,label,Icon])=><button key={id} type="button" aria-pressed={profile.appearance.effect===id} className={profile.appearance.effect===id?'selected':''} onClick={()=>appearance('effect',id)}><Icon size={23} aria-hidden="true"/><span>{label}</span></button>)}</div>{profile.appearance.effect!=='none'&&<div className="effect-controls">{[['intensity','Quantidade'],['speed','Velocidade'],['size','Tamanho'],['opacity','Opacidade']].map(([key,label])=><Range key={key} label={label} min={1} value={profile.appearance[key]} onChange={v=>appearance(key,v)}/>)}</div>}</section></SettingsSection>}

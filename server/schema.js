@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isLegacyUsername, usernameError } from '../src/username-rules.js';
 
 // Retired icon names stay readable/savable for existing profiles; the UI falls back to Link.
 export const icons = ['instagram', 'github', 'linkedin', 'youtube', 'twitter', 'mail', 'globe', 'figma', 'music', 'dribbble', 'link', 'coffee', 'twitch', 'discord', 'spotify', 'applemusic'];
@@ -6,7 +7,17 @@ const text = (max) => z.string().trim().max(max);
 const image = z.string().max(200).refine(v => v === '' || /^\/(uploads\/[a-f0-9-]+\.webp|images\/[a-z-]+\.(webp|svg)|media\/[a-f0-9-]+\/[a-f0-9-]+\.webp)$/.test(v), 'Selecione uma imagem enviada ao servidor.');
 const color = z.string().regex(/^#[\da-fA-F]{6}(?:[\da-fA-F]{2})?$/, 'Cor inválida.');
 const number = (min, max) => z.number().min(min).max(max);
-export const usernameSchema = text(40).toLowerCase().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).refine(v=>!['admin','gerenciar-site','api','media','assets','images','fonts','login','signin','logout','signup','perfil','profile'].includes(v),'Nome de usuário reservado.');
+export const usernameSchema = z.string().trim().superRefine((name, ctx) => {
+  const message = usernameError(name);
+  if (message) ctx.addIssue({ code: 'custom', message });
+}).transform(name => name.toLowerCase());
+
+// Compatibility for reading and logging in to existing accounts only.
+export const existingUsernameSchema = usernameSchema.or(z.string().trim().refine(isLegacyUsername));
+export const profileWriteSchema = currentUsername => profileSchema.extend({
+  username: typeof currentUsername === 'string' && isLegacyUsername(currentUsername)
+    ? usernameSchema.or(z.literal(currentUsername)) : usernameSchema,
+});
 export const profileSchema = z.object({
   name: text(60).min(1), username: usernameSchema, bio: text(240), role: text(80), location: text(80), available: z.boolean(), availability: text(60), avatar: image,
   links: z.array(z.object({ id: z.string().uuid(), title: text(60).min(1), subtitle: text(100), url: z.string().max(2048).refine(v => { try { return ['https:', 'http:', 'mailto:'].includes(new URL(v).protocol); } catch { return false; } }, 'Use um endereço http, https ou mailto válido.'), icon: z.enum(icons), customIcon: image, visible: z.boolean(), featured: z.boolean() })).max(30),

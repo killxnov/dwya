@@ -4,7 +4,8 @@ import multer from 'multer';
 import sharp from 'sharp';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
-import { profileSchema, usernameSchema } from './schema.js';
+import { existingUsernameSchema, profileWriteSchema } from './schema.js';
+import { isLegacyUsername, usernameError } from '../src/username-rules.js';
 import { accountDraft, parseConfirmation, parseSignup } from './accounts.js';
 import { authServiceStatus, configuredOrigin, loginCredentials, matchesCsrfToken, sessionCookieAttributes } from './auth.js';
 
@@ -79,7 +80,7 @@ export async function serveSiteAdminDocument(req,res,readShell) {
  },missing);
 }
 export async function loadPublicProfile(username) {
- if(!usernameSchema.safeParse(username).success)return null;
+ if(!existingUsernameSchema.safeParse(username).success)return null;
  const {data,error}=await client().from('profiles').select('published,updated_at').eq('username',username).maybeSingle();
  if(error)throw error;
  return data;
@@ -96,7 +97,7 @@ app.get('/api/auth/options',(_req,res)=>res.json({registration:registrationEnabl
 app.post('/api/auth/register',origin,async(req,res)=>{
  if(!registrationEnabled)return res.status(404).json({error:'Cadastro indisponível.'});
  const parsed=parseSignup(req.body);
- if(!parsed.success)return res.status(400).json({error:'Informe um nome de usuário com 1 a 14 caracteres, e-mail e senha de pelo menos 8 caracteres.'});
+ if(!parsed.success){const issue=parsed.error.issues.find(i=>i.path[0]==='username');return res.status(400).json({error:issue?.message||'Informe um e-mail válido e uma senha de pelo menos 8 caracteres.',...(issue?{field:'username'}:{})});}
  const {username,email,password}=parsed.data;
  const admin=service();
  const {data:available,error:lookup}=await admin.rpc('dwya_username_available',{p_username:username});
@@ -146,7 +147,7 @@ app.post('/api/login',origin,async(req,res)=>{
  clearLegacy(res,cookies(req));
  if(!codec)return serviceError(res,503);
  if(!credentials.email.includes('@')){
-  const username=usernameSchema.safeParse(credentials.email);
+  const username=existingUsernameSchema.safeParse(credentials.email);
   if(!username.success)return res.status(401).json({error:'Usuário, e-mail ou senha incorretos.'});
   if(!serviceKey)return serviceError(res,503);
   const lookup=await service().rpc('dwya_login_email',{p_username:username.data});
@@ -203,7 +204,11 @@ app.get('/api/profile-settings',auth,async(req,res)=>{
  if(published.error)throw published.error;
  res.json({profile:draft.data.draft,updatedAt:draft.data.updated_at,publishedAt:published.data?.updated_at??null,publishedUsername:published.data?.username??null,canDeleteAccount:Boolean(serviceKey&&!isSiteAdmin(req.user)),canAdministerSite:isSiteAdmin(req.user)});
 });
-app.put('/api/profile-settings',origin,auth,csrf,async(req,res)=>{const parsed=profileSchema.safeParse(req.body);if(!parsed.success)return res.status(400).json({error:parsed.error.issues.map(i=>`${i.path.join('.')}: ${i.message}`).join(' • ')});const {error}=await req.supabase.from('profile_drafts').update({draft:parsed.data}).eq('owner_id',req.user.id);if(error)throw error;res.json({ok:true});});
+app.put('/api/profile-settings',origin,auth,csrf,async(req,res)=>{let parsed=profileWriteSchema().safeParse(req.body);if(!parsed.success&&usernameError(req.body?.username)&&isLegacyUsername(req.body?.username)){
+ const {data,error}=await req.supabase.from('profile_drafts').select('draft').eq('owner_id',req.user.id).single();
+ if(error)throw error;
+ parsed=profileWriteSchema(data.draft.username).safeParse(req.body);
+ }if(!parsed.success)return res.status(400).json({error:parsed.error.issues.map(i=>`${i.path.join('.')}: ${i.message}`).join(' • ')});const {error}=await req.supabase.from('profile_drafts').update({draft:parsed.data}).eq('owner_id',req.user.id);if(error)throw error;res.json({ok:true});});
 app.post('/api/profile-settings/publish',origin,auth,csrf,async(req,res)=>{const {data,error}=await req.supabase.rpc('publish_profile');if(error){if(error.code==='23505')return res.status(409).json({error:'Este nome de usuário já está em uso.'});throw error;}res.json({ok:true,updatedAt:data});});
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:4*1024*1024,files:1,fields:0},fileFilter:(_req,file,cb)=>cb(null,['image/jpeg','image/png','image/webp','image/avif'].includes(file.mimetype))});
 app.post('/api/profile-settings/upload',origin,auth,csrf,upload.single('image'),async(req,res)=>{

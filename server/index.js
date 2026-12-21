@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db, dataDir, readProfile } from './db.js';
 import { configuredOrigin, digest, hashPassword, loginCredentials, matchesCsrfToken, sessionCookieAttributes, verifyPassword } from './auth.js';
-import { profileSchema } from './schema.js';
+import { profileWriteSchema } from './schema.js';
 import { SITE_ADMIN_PATH, adminDocument, notFoundDocument, profileDocument } from './page-shell.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -60,7 +60,7 @@ app.get('/api/profile-settings', auth, (_req,res) => {
   res.json({...draft,publishedAt:published.updatedAt,publishedUsername:published.profile.username,canDeleteAccount:false,canAdministerSite:true});
 });
 app.put('/api/profile-settings', auth, sameOrigin, csrf, (req,res) => {
-  const parsed = profileSchema.safeParse(req.body);
+  const parsed = profileWriteSchema(readProfile(true).profile.username).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join(' • ') });
   db.prepare('UPDATE profiles SET draft=? WHERE id=1').run(JSON.stringify(parsed.data));
   res.json({ ok: true });
