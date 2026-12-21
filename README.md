@@ -6,6 +6,12 @@ Plataforma autoral de identidade digital desenvolvida por Daniel Batista dos San
 
 ![Prévia da página inicial da plataforma](docs/home.png)
 
+## Demonstração de uso
+
+![Fluxo de acesso, edição e publicação em um perfil de exemplo](docs/demonstracao.gif)
+
+Capturas reais do modo local isolado, com perfil de demonstração. A gravação mostra a edição e a publicação do nome, confirmadas no perfil público. A autenticação de produção utiliza Supabase.
+
 ## Objetivo
 
 O dwya concentra a apresentação pessoal, a biografia e os principais links de uma pessoa em uma página pública com endereço próprio. A interface editorial permite organizar informações, personalizar a aparência e atualizar o perfil de maneira responsiva.
@@ -277,4 +283,3 @@ public/               Imagens e fontes locais
 Paisagem e retrato de exemplo: [Unsplash — paisagem](https://images.unsplash.com/photo-1464822759023-fed622ff2c3b) e [Unsplash — retrato](https://images.unsplash.com/photo-1472099645785-5658abf4ff4e), distribuídos conforme a [licença Unsplash](https://unsplash.com/license). Substitua-os pelo painel. Fonte [Inter](https://rsms.me/inter/), licença SIL OFL incluída em `public/fonts/OFL.txt`. Ícones [Lucide](https://lucide.dev/), ISC; o símbolo X é desenhado em SVG. As marcas das redes sociais pertencem aos seus respectivos titulares.
 
 Referências de implementação: [segurança em produção no Express](https://expressjs.com/en/advanced/best-practice-security/) e [SQLite no Node.js](https://nodejs.org/api/sqlite.html).
-
