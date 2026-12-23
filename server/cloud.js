@@ -30,7 +30,7 @@ const isSiteAdmin=user=>siteAdminIds.has(user.id.toLowerCase());
 const registrationEnabled=Boolean(process.env.ENABLE_PUBLIC_SIGNUP==='true'&&serviceKey&&codec&&appOrigin);
 app.disable('x-powered-by');
 app.use(helmet({contentSecurityPolicy:false}));
-app.use((_req,res,next)=>{res.set('Cache-Control','no-store');next();});
+app.use((_req,res,next)=>{res.set({'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'});next();});
 app.use(express.json({limit:'120kb'}));
 const cookies=req=>Object.fromEntries((req.headers.cookie||'').split(';').map(v=>v.trim().split('=')));
 function origin(req,res,next){const expected=appOrigin||(!secure&&!process.env.APP_ORIGIN?`${req.protocol}://${req.get('host')}`:null);if(!expected||req.get('origin')!==expected)return res.status(403).json({error:'Origem não permitida.'});next();}

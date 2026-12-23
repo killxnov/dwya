@@ -1,6 +1,6 @@
 // Usernames are also public URL segments. Keep route names out of the namespace.
 export const USERNAME_MAX = 14;
-const reserved = new Set(['.', '..', 'admin', 'gerenciar-site', 'api', 'media', 'assets', 'images', 'fonts', 'uploads', 'login', 'signin', 'logout', 'signup', 'perfil', 'profile', 'favicon.svg', 'index.html']);
+const reserved = new Set(['.', '..', 'admin', 'gerenciar-site', 'api', 'media', 'assets', 'images', 'fonts', 'uploads', 'login', 'signin', 'logout', 'signup', 'perfil', 'profile', 'favicon.svg', 'index.html', 'robots.txt', 'sitemap.xml']);
 const allowed = /^[A-Za-z0-9_.]+$/;
 const legacy = /^[a-z0-9][a-z0-9_.-]{0,39}$/;
 

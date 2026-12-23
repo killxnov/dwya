@@ -20,7 +20,7 @@ const app = express();
 app.disable('x-powered-by');
 if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY));
 app.use(helmet({ contentSecurityPolicy: production ? { directives: { defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", 'blob:', 'data:'], fontSrc: ["'self'"], connectSrc: ["'self'"], objectSrc: ["'none'"], baseUri: ["'self'"], frameAncestors: ["'none'"] } } : false, strictTransportSecurity: production ? undefined : false, crossOriginEmbedderPolicy: false }));
-app.use('/api', (_req,res,next) => { res.set('Cache-Control','no-store'); next(); });
+app.use('/api', (_req,res,next) => { res.set({'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'}); next(); });
 app.use(express.json({ limit: '120kb' }));
 const cookieName = production ? '__Host-profile' : 'profile_session';
 const cookieAttributes = sessionCookieAttributes(production);

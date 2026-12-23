@@ -1,0 +1,10 @@
+# dwya — orientacoes para crawlers
+User-agent: *
+Allow: /
+# Os perfis publicos dependem deste endpoint para renderizar.
+Allow: /api/profiles/
+Disallow: /api/
+
+# Login e areas privadas usam X-Robots-Tag noindex e controle de acesso.
+# Nao bloqueie a leitura do noindex via robots.txt.
+Sitemap: https://www.dwya.lat/sitemap.xml

@@ -9,7 +9,7 @@ test('new usernames use only ASCII letters, digits, underscores and dots', () =>
     assert.equal(usernameSchema.parse(input), input.toLowerCase());
     assert.equal(profileWriteSchema().safeParse({...initialProfile,username:input}).success, true);
   }
-  for (const input of ['Dan-Silva', 'João', 'Kai', 'dan silva', 'dan@site', 'dan+01', '%2e', '🙂', '.', '..', 'index.html', 'favicon.svg', 'login', 'A'.repeat(15)]) {
+  for (const input of ['Dan-Silva', 'João', 'Kai', 'dan silva', 'dan@site', 'dan+01', '%2e', '🙂', '.', '..', 'index.html', 'favicon.svg', 'robots.txt', 'SITEMAP.XML', 'login', 'A'.repeat(15)]) {
     assert.ok(usernameError(input), input);
     assert.equal(usernameSchema.safeParse(input).success, false, input);
     assert.equal(profileWriteSchema().safeParse({...initialProfile,username:input}).success, false, input);
