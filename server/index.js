@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { db, dataDir, readProfile } from './db.js';
 import { configuredOrigin, digest, hashPassword, loginCredentials, matchesCsrfToken, sessionCookieAttributes, verifyPassword } from './auth.js';
 import { profileWriteSchema } from './schema.js';
-import { SITE_ADMIN_PATH, adminDocument, notFoundDocument, profileDocument } from './page-shell.js';
+import { SITE_ADMIN_PATH, adminDocument, notFoundDocument, privateDocument, profileDocument } from './page-shell.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const production = process.argv.includes('--production') || process.env.NODE_ENV === 'production';
@@ -87,9 +87,9 @@ function metadata(html, req) {
   const route=req.path.toLowerCase().replace(/\/+$/, '');
   if(privatePages.includes(route)){
     const title=({'/logout':'Sair da conta','/signup':'Criar conta','/admin':'Administração','/perfil':'Meu perfil','/perfil/preview':'Prévia do perfil'}[route]||'Entrar')+' | dwya';
-    return html.replace('<!--site-meta-->','<meta name="robots" content="noindex,nofollow">').replace(/<title>.*?<\/title>/,`<title>${title}</title>`);
+    return privateDocument(html,title);
   }
-  if(req.path==='/')return html.replace('<!--site-meta-->','<meta name="description" content="dwya">').replace(/<title>.*?<\/title>/,'<title>dwya</title>');
+  if(req.path==='/')return html;
   return html;
 }
 

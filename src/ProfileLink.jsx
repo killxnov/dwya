@@ -29,7 +29,7 @@ export default function ProfileLink({ link, glassEnabled, sample = false }) {
 
   return (
     <a className={className} data-link-name={link.title} href={link.url} target="_blank"
-      rel="noopener noreferrer" aria-label={`${link.title} (abre em nova aba)`}>
+      rel="noopener noreferrer ugc nofollow" aria-label={`${link.title} (abre em nova aba)`}>
       {content}
     </a>
   );

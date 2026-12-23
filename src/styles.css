@@ -57,3 +57,5 @@
 @media (forced-colors: active) {
  :root,[data-theme="light"] { --ui-focus: Highlight; --field-focus-invalid: Highlight; }
 }
+
+.dwya-home[data-dwya-fallback] h1{animation:none}

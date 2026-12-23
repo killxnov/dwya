@@ -35,27 +35,27 @@
     },
     {
       "source": "/perfil",
-      "destination": "/index.html"
+      "destination": "/assets/auth-shell.html"
     },
     {
       "source": "/perfil/preview",
-      "destination": "/index.html"
+      "destination": "/assets/auth-shell.html"
     },
     {
       "source": "/login",
-      "destination": "/index.html"
+      "destination": "/assets/auth-shell.html"
     },
     {
       "source": "/signin",
-      "destination": "/index.html"
+      "destination": "/assets/auth-shell.html"
     },
     {
       "source": "/logout",
-      "destination": "/index.html"
+      "destination": "/assets/auth-shell.html"
     },
     {
       "source": "/signup",
-      "destination": "/index.html"
+      "destination": "/assets/auth-shell.html"
     },
     {
       "source": "/:username",
