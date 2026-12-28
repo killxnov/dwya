@@ -10,6 +10,30 @@ export const REQUEST_RATE_POLICY = Object.freeze({
   publicPage: Object.freeze({ clientLimit: 120, processLimit: 1200, privateResponse: false }),
 });
 
+// Keep limiter construction explicit at the HTTP boundary. Shared options ensure
+// every boundary uses the same trusted address, fail-closed handler and headers.
+export function requestRateLimitOptions({
+  limit, scope, windowMs=60_000,
+  isVercel=Boolean(process.env.VERCEL), privateResponse=false,
+}) {
+  if (!Number.isSafeInteger(limit) || limit<1 || !['process','client'].includes(scope) ||
+      !Number.isSafeInteger(windowMs) || windowMs<1000 || windowMs>3_600_000) {
+    throw new TypeError('Invalid request rate limit configuration');
+  }
+  return {
+    windowMs, limit, standardHeaders:false, legacyHeaders:false, passOnStoreError:false,
+    keyGenerator:scope==='process'?()=> 'global':req=>requestAddress(req,isVercel),
+    requestPropertyName:scope==='process'?'dwyaProcessRate':'dwyaClientRate',
+    handler(req,res,_next,options){
+      const reset=req[options.requestPropertyName]?.resetTime;
+      const seconds=reset instanceof Date ? Math.max(1,Math.ceil((reset.getTime()-Date.now())/1000)) : Math.ceil(windowMs/1000);
+      res.set({'Cache-Control':'private, no-store','Retry-After':String(seconds)});
+      if(privateResponse)res.set({'X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'});
+      return res.status(429).json({error:'Muitas tentativas. Aguarde antes de tentar novamente.',code:'RATE_LIMITED'});
+    },
+  };
+}
+
 export function createRequestBudget({
   clientLimit, processLimit, windowMs=60_000,
   isVercel=Boolean(process.env.VERCEL), privateResponse=false,
@@ -19,26 +43,12 @@ export function createRequestBudget({
       !Number.isSafeInteger(windowMs) || windowMs<1000 || windowMs>60_000) {
     throw new TypeError('Invalid request budget configuration');
   }
-  const common={
-    windowMs, standardHeaders:false, legacyHeaders:false,
-    passOnStoreError:false,
-    handler(req,res,_next,options){
-      const reset=req[options.requestPropertyName]?.resetTime;
-      const seconds=reset instanceof Date ? Math.max(1,Math.ceil((reset.getTime()-Date.now())/1000)) : Math.ceil(windowMs/1000);
-      res.set({'Cache-Control':'private, no-store','Retry-After':String(seconds)});
-      if(privateResponse)res.set({'X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'});
-      return res.status(429).json({error:'Muitas tentativas. Aguarde antes de tentar novamente.',code:'RATE_LIMITED'});
-    },
-  };
-  // The process-wide constant key is charged first, so the second store cannot
-  // accumulate arbitrary distinct IPs beyond the finite budget in a window.
-  // Neither limit trusts a caller-supplied X-Forwarded-For header.
+  // Process budget is charged first to bound the per-client store cardinality.
   return [
-    rateLimit({...common,limit:processLimit,keyGenerator:()=> 'global',requestPropertyName:'dwyaProcessRate'}),
-    rateLimit({...common,limit:clientLimit,keyGenerator:req=>requestAddress(req,isVercel),requestPropertyName:'dwyaClientRate'}),
+    rateLimit(requestRateLimitOptions({windowMs,limit:processLimit,scope:'process',isVercel,privateResponse})),
+    rateLimit(requestRateLimitOptions({windowMs,limit:clientLimit,scope:'client',isVercel,privateResponse})),
   ];
 }
-
 export function createApiRequestBudget(isVercel=Boolean(process.env.VERCEL)){
   return createRequestBudget({...REQUEST_RATE_POLICY.api,isVercel});
 }

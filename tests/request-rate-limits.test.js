@@ -61,7 +61,7 @@ test('standalone admin and profile pages keep separate limits and stop before sh
   const app=express();
   let adminReads=0, publicReads=0;
   const opts={clientLimit:1,processLimit:2,isVercel:false};
-  app.use('/admin',createAdminPageHandler(async()=>{adminReads++;return fixtureShell;},createRequestBudget({...opts,privateResponse:true})));
+  app.use('/admin',createAdminPageHandler(async()=>{adminReads++;return fixtureShell;},opts));
   // No username is supplied: the existing validation rejects before any RPC.
   app.use('/page',createPageHandler(async()=>{publicReads++;return fixtureShell;},createRequestBudget(opts)));
   await withFixture(app,async base=>{

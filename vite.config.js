@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { privateDocument } from './server/page-shell.js';
-import { assertJsonLdHash } from './server/security-headers.js';
+import { assertJsonLdHash } from './scripts/assert-json-ld-hash.mjs';
 
 function privateShell() {
   let outDir;

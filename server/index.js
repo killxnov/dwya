@@ -2,7 +2,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { helmetSecurityOptions, PERMISSIONS_POLICY } from './security-headers.js';
 import { rateLimit } from 'express-rate-limit';
-import { createApiRequestBudget, createAdminPageBudget, createPublicPageBudget } from './request-rate-limits.js';
+import { requestRateLimitOptions, REQUEST_RATE_POLICY, createPublicPageBudget } from './request-rate-limits.js';
 import multer from 'multer';
 import { optimizeUploadedImage } from './image-optimizer.js';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -29,8 +29,12 @@ app.use((req,res,next)=>{
  next();
 });
 app.use('/api', (_req,res,next) => { res.set({'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'}); next(); });
-app.use('/api', ...createApiRequestBudget(false));
+if(!process.env.SUPABASE_URL){
+app.use('/api',
+ rateLimit(requestRateLimitOptions({scope:'process',limit:REQUEST_RATE_POLICY.api.processLimit,privateResponse:true,isVercel:false})),
+ rateLimit(requestRateLimitOptions({scope:'client',limit:REQUEST_RATE_POLICY.api.clientLimit,privateResponse:true,isVercel:false})));
 app.use(express.json({ limit: '120kb', strict:true, inflate:false }));
+}
 const cookieName = production ? '__Host-profile' : 'profile_session';
 const cookieAttributes = sessionCookieAttributes(production);
 const cookieOptions = { ...cookieAttributes, maxAge: 12 * 3600000 };
@@ -96,7 +100,9 @@ app.post('/api/profile-settings/publish', auth, sameOrigin, csrf, (req,res) => {
  return res.json({ok:true,updatedAt:time});
 });
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4*1024*1024, files:1, fields:0, parts:2 }, fileFilter: (_req,file,cb) => cb(null,['image/jpeg','image/png','image/webp','image/avif'].includes(file.mimetype)) });
-app.post('/api/profile-settings/upload', auth, sameOrigin, csrf, upload.single('image'), async(req,res) => {
+// SQLite has exactly one owner (admins.id=1). Count this authenticated action across all its sessions/IPs.
+const localUploadBudget=rateLimit(requestRateLimitOptions({scope:'process',limit:12,windowMs:3_600_000,isVercel:false,privateResponse:true}));
+app.post('/api/profile-settings/upload', auth, sameOrigin, csrf, localUploadBudget, upload.single('image'), async(req,res) => {
   if (!req.file) return res.status(400).json({ error:'Envie uma imagem JPG, PNG, WebP ou AVIF de até 4 MB.' });
   try {
     const kind=req.query.kind===undefined?'banner':req.query.kind;
@@ -139,10 +145,11 @@ async function missingPage(req,res) {
  privatePageHeaders(res);
  return res.status(404).type('html').send(notFoundDocument(await readShell(req)));
 }
-const adminPageBudget=createAdminPageBudget(false);
+const adminPageProcessBudget=rateLimit(requestRateLimitOptions({scope:'process',limit:REQUEST_RATE_POLICY.admin.processLimit,privateResponse:true,isVercel:false}));
+const adminPageClientBudget=rateLimit(requestRateLimitOptions({scope:'client',limit:REQUEST_RATE_POLICY.admin.clientLimit,privateResponse:true,isVercel:false}));
 const publicPageBudget=createPublicPageBudget(false);
-app.get(['/admin','/admin/*rest'],...adminPageBudget,missingPage);
-app.get(SITE_ADMIN_PATH,...adminPageBudget,async(req,res)=>{
+app.get(['/admin','/admin/*rest'],adminPageProcessBudget,adminPageClientBudget,missingPage);
+app.get(SITE_ADMIN_PATH,adminPageProcessBudget,adminPageClientBudget,async(req,res)=>{
  if(cloudModule)return cloudModule.serveSiteAdminDocument(req,res,()=>readShell(req));
  if(!session(req))return missingPage(req,res);
  // SQLite mode only issues sessions to the configured, single site owner.

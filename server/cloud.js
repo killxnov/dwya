@@ -16,7 +16,8 @@ import { adminDocument, notFoundDocument } from './page-shell.js';
 import { SecurityError, trustedRpc, quotaGuard } from './security-controls.js';
 import { helmetSecurityOptions, PERMISSIONS_POLICY } from './security-headers.js';
 import { securityRequestLog } from './security-logging.js';
-import { createApiRequestBudget } from './request-rate-limits.js';
+import { rateLimit } from 'express-rate-limit';
+import { REQUEST_RATE_POLICY, requestRateLimitOptions } from './request-rate-limits.js';
 import { adminMfaPolicy } from './admin-mfa-policy.js';
 import { createPasswordBreachChecker } from './password-breach.js';
 
@@ -59,7 +60,11 @@ app.disable('x-powered-by');
 app.use(helmet(helmetSecurityOptions(secure)));
 app.use((_req,res,next)=>{res.set({'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer','Permissions-Policy':PERMISSIONS_POLICY});next();});
 app.use(securityRequestLog());
-app.use(...createApiRequestBudget());
+/* Process-wide ingress first bounds the number of per-IP keys and protects
+ * JSON parsing and upstream provider calls. Existing persistent action/owner
+ * quotas remain independent and enforce tighter limits across worker instances. */
+app.use(rateLimit(requestRateLimitOptions({scope:'process',limit:REQUEST_RATE_POLICY.api.processLimit,privateResponse:true})));
+app.use(rateLimit(requestRateLimitOptions({scope:'client',limit:REQUEST_RATE_POLICY.api.clientLimit,privateResponse:true})));
 app.use(express.json({limit:'120kb',strict:true,inflate:false}));
 const cookies = req=>Object.fromEntries((req.headers.cookie||'').split(';').map(v=>v.trim().split('=')));
 function origin(req,res,next){const expected=appOrigin||(!secure&&!process.env.APP_ORIGIN?`${req.protocol}://${req.get('host')}`:null);if(!expected||req.get('origin')!==expected)return res.status(403).json({error:'Origem não permitida.'});next();}

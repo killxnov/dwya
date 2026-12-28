@@ -665,3 +665,25 @@ test('administrator personal profile requires approved MFA without blocking sess
   const regular=await fixtureBrowserSession(mockUser,'aal1');
   assert.equal((await profileSettings(regular.Cookie)).status,200,'normal members retain existing login');
 });
+
+test('direct cloud ingress budget preserves the exact shared per-IP limit and precedes parsing', async()=>{
+  const { REQUEST_RATE_POLICY }=await import('../server/request-rate-limits.js');
+  const {default:isolated}=await import('../server/cloud.js?fixtureIngressBudget');
+  const listener=isolated.listen(0,'127.0.0.1');await once(listener,'listening');
+  const base='http://127.0.0.1:'+listener.address().port;
+  try{
+   const before=calls;
+   for(let index=0;index<REQUEST_RATE_POLICY.api.clientLimit;index++){
+    const response=await realFetch(base+'/api/auth/options',{headers:{'X-Forwarded-For':'192.0.2.'+(index%254+1)}});
+    assert.equal(response.status,200,'quota must not count each request twice');await response.text();
+   }
+   const rejected=await realFetch(base+'/api/login',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','X-Forwarded-For':'192.0.2.250'},body:'{malformed'});
+   assert.equal(rejected.status,429);
+   assert.equal((await rejected.json()).code,'RATE_LIMITED');
+   assert.equal(rejected.headers.get('cache-control'),'private, no-store');
+   assert.ok(Number(rejected.headers.get('retry-after'))>=1);
+   assert.equal(calls,before,'no upstream providers were contacted');
+  }finally{
+   listener.close();await once(listener,'close');
+  }
+});

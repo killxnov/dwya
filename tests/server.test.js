@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -120,6 +120,26 @@ test('uploads produce a real, persistent optimized WebP',async()=>{
  const body=new FormData();body.append('image',new Blob([await readFile('public/images/avatar.webp')],{type:'image/webp'}),'avatar.webp');
  const res=await request('/api/profile-settings/upload?kind=avatar',{method:'POST',headers:headers(),body});assert.equal(res.status,200);const {url}=await res.json();assert.match(url,/^\/uploads\/[\da-f-]+\.webp$/);
  const image=await fetch(origin+url);assert.equal(image.status,200);assert.match(image.headers.get('content-type'),/image\/webp/);assert.ok((await readFile(path.join(directory,url))).length>100);
+});
+test('single authenticated owner uploads are bounded before multipart parsing across sessions and spoofed headers',async()=>{
+ const endpoint='/api/profile-settings/upload?kind=avatar';
+ const invalidBody=()=>{const body=new FormData();body.append('image',new Blob(['fixture not an image'],{type:'image/png'}),'fixture.png');return body;};
+ // Three authenticated upload attempts were already made by the preceding fixtures.
+ // Anonymous requests must not consume the per-authenticated-upload action budget.
+ for(let i=0;i<3;i++)assert.equal((await request(endpoint,{method:'POST',body:invalidBody()})).status,401);
+ assert.equal((await request(endpoint,{method:'POST',headers:{...headers(),'x-csrf-token':'0'.repeat(64)},body:invalidBody()})).status,403);
+ for(let i=0;i<9;i++){
+  const response=await request(endpoint,{method:'POST',headers:{...headers(),'X-Forwarded-For':`192.0.2.${i+1}`},body:invalidBody()});assert.equal(response.status,400);
+ }
+  const anotherLogin=await request('/api/login',{method:'POST',body:JSON.stringify({email:'owner@example.com',password})});assert.equal(anotherLogin.status,200);
+ const anotherCookie=anotherLogin.headers.get('set-cookie').split(';')[0];assert.notEqual(anotherCookie,cookie);
+ const anotherSession=await request('/api/me',{headers:{Cookie:anotherCookie}});assert.equal(anotherSession.status,200);const anotherCsrf=(await anotherSession.json()).csrf;
+ const filesBefore=await readdir(path.join(directory,'uploads'));
+ const valid=new FormData();valid.append('image',new Blob([await readFile('public/images/avatar.webp')],{type:'image/webp'}),'avatar.webp');
+ const denied=await request(endpoint,{method:'POST',headers:{Cookie:anotherCookie,'x-csrf-token':anotherCsrf,'X-Forwarded-For':'198.51.100.15','x-vercel-forwarded-for':'198.51.100.16'},body:valid});
+ assert.equal(denied.status,429);assert.equal((await denied.json()).code,'RATE_LIMITED');assert.match(denied.headers.get('cache-control'),/no-store/);assert.ok(Number(denied.headers.get('retry-after'))>0);
+ assert.deepEqual(await readdir(path.join(directory,'uploads')),filesBefore);
+ assert.equal((await request('/api/profile-settings',{headers:headers()})).status,200);
 });
 test('Liquid Glass is optional and keeps its settings when disabled',async()=>{
  const endpoint='/api/profile-settings';

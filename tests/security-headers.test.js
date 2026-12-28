@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 import express from 'express';
 import helmet from 'helmet';
 import { once } from 'node:events';
-import { CSP, JSON_LD_HASH, HSTS_VALUE, PERMISSIONS_POLICY, helmetSecurityOptions, assertJsonLdHash } from '../server/security-headers.js';
+import { CSP, JSON_LD_HASH, HSTS_VALUE, PERMISSIONS_POLICY, helmetSecurityOptions } from '../server/security-headers.js';
+import { assertJsonLdHash } from '../scripts/assert-json-ld-hash.mjs';
 
 const config=JSON.parse(await readFile(new URL('../vercel.json',import.meta.url),'utf8'));
 const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
@@ -85,4 +86,26 @@ test('Helmet production response agrees with Vercel policy; development has no H
     assert.equal(dev.headers.get('permissions-policy'),PERMISSIONS_POLICY);
     await dev.text();
   } finally { await new Promise((resolve,reject)=>server.close(err=>err?reject(err):resolve())); }
+});
+
+test('HTML parser distinguishes inert comments and genuine script elements',()=>{
+  const inject=(markup)=>html.replace('</body>',markup+'</body>');
+  assert.doesNotThrow(()=>assertJsonLdHash(inject('<!-- <script>not an executable script</script> -->')));
+  assert.doesNotThrow(()=>assertJsonLdHash(inject('<script type="module" src="/extra.js" data-note=">"></script>')));
+  for(const markup of [
+    '<script data-src="/fake.js">alert(1)</script>',
+    '<script data-note="src=/fake.js">alert(1)</script>',
+    '<SCRIPT>alert(1)</ScRiPt >',
+    '<script type="application/ld+json">{"x":"<\\/script>"}</script>',
+    '<script src="/extra.js">alert(1)</script>',
+    '<script src="">alert(1)</script>',
+    '<script src="/extra.js" src="/different.js"></script>',
+    '<script>unterminated',
+    '<template><script>alert(1)</script></template>',
+    '<svg><script>alert(1)</script></svg>',
+  ]) assert.throws(()=>assertJsonLdHash(inject(markup)),undefined,markup);
+  assert.throws(()=>assertJsonLdHash(html.replace('<script type="application/ld+json">','<script type="application/ld+json" src="/fake.js">')));
+  assert.throws(()=>assertJsonLdHash(html.replace('<script type="application/ld+json">','<!-- <script type="application/ld+json">').replace('</script>','</script> -->')));
+  assert.throws(()=>assertJsonLdHash(html.replace('dwya.lat","url','dwya.lat\\u0022","url')),/JSON-LD changed/);
+  assert.throws(()=>assertJsonLdHash('x'.repeat(2*1024*1024+1)),/Invalid static HTML/);
 });
