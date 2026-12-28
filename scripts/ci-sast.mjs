@@ -132,6 +132,16 @@ function safeResultDiagnostic(finding) {
   return `${rule} ${safe}:${line}`;
 }
 
+// On Linux the private 0700/0600 bind mount belongs to the runner, not
+// container root. With all capabilities dropped, matching UID/GID is required.
+export function scannerUserArgs(platform = process.platform, uid = process.getuid?.(), gid = process.getgid?.()) {
+  if (platform !== 'linux') return [];
+  if (!Number.isSafeInteger(uid) || uid < 0 || !Number.isSafeInteger(gid) || gid < 0) {
+    throw new Error('Cannot determine Linux scanner mount ownership.');
+  }
+  return ['--user', `${uid}:${gid}`, '--env', 'HOME=/tmp'];
+}
+
 export async function scanSource({ snapshot, env, diagnostics = false }) {
   const prefix = 'dwya-ci-sast-';
   const directory = mkdtempSync(path.join(tmpdir(), prefix));
@@ -179,12 +189,17 @@ export async function scanSource({ snapshot, env, diagnostics = false }) {
     const result = spawnSync('docker', [
       'run', '--rm', '--pull=missing', '--network', 'none', '--cap-drop', 'ALL',
       '--security-opt', 'no-new-privileges', '--cpus', '2', '--memory', '2g',
+      ...scannerUserArgs(),
       '--mount', 'type=bind,source=' + directory + ',target=/scan,readonly',
       IMAGE, 'semgrep', 'scan', '--metrics=off', '--disable-version-check',
       '--no-git-ignore', '--no-rewrite-rule-ids', ...configArgs,
       '--json', '--quiet', '/scan/source', '/scan/source/.github/workflows/security.yml',
     ], { cwd: directory, env, encoding: 'utf8', timeout: 240_000, maxBuffer: 10 * 1024 * 1024, windowsHide: true });
-    if (result.error || result.status !== 0) throw new Error('Offline SAST scanner failed; Docker and public pinned image are required.');
+    if (result.error || result.status !== 0) {
+      // Public CI reports only numeric exit status, never scanner stdout/stderr.
+      const status = Number.isInteger(result.status) ? result.status : 'unavailable';
+      throw new Error(`Offline SAST scanner failed (exit ${status}); Docker and public pinned image are required.`);
+    }
     let report;
     try { report = JSON.parse(result.stdout); } catch { throw new Error('Semgrep returned an invalid report.'); }
     const summary = validateScanReport(report);

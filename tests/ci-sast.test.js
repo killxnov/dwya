@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { assertRulePack, validateScanReport, assertDockerfileRuleSet, DOCKERFILE_RULE_IDS, reconstructPinnedRulePack } from '../scripts/ci-sast.mjs';
+import { assertRulePack, validateScanReport, assertDockerfileRuleSet, DOCKERFILE_RULE_IDS, reconstructPinnedRulePack, scannerUserArgs } from '../scripts/ci-sast.mjs';
 
 test('SAST rule pack hash and shape are validated fail-closed', () => {
   const valid = Buffer.from(JSON.stringify({ rules: [{ id: 'synthetic-test' }] }));
@@ -41,4 +41,12 @@ test('alternate official Dockerfile pack must preserve all seven IDs, source and
   assert.throws(() => assertDockerfileRuleSet([...rules.slice(1), rules[1]]), /identity/);
   const altered = rules.map((rule, i) => i === 0 ? { ...rule, metadata: { ...rule.metadata, license: 'altered' } } : rule);
   assert.throws(() => assertDockerfileRuleSet(altered), /license/);
+});
+
+test('Linux scanner runs as private bind-mount owner without changing Windows behavior', () => {
+  assert.deepEqual(scannerUserArgs('linux', 1001, 1001), ['--user', '1001:1001', '--env', 'HOME=/tmp']);
+  assert.deepEqual(scannerUserArgs('linux', 1234, 5678), ['--user', '1234:5678', '--env', 'HOME=/tmp']);
+  assert.deepEqual(scannerUserArgs('win32', undefined, undefined), []);
+  assert.throws(() => scannerUserArgs('linux', -1, 1001), /ownership/);
+  assert.throws(() => scannerUserArgs('linux', 1001, '1001'), /ownership/);
 });
