@@ -15,6 +15,10 @@ async function request(route,options={}) {
   return fetch(origin+route,{...options,headers:{Origin:origin,...(options.body instanceof FormData?{}:{'Content-Type':'application/json'}),...options.headers}});
 }
 const headers=()=>({'Cookie':cookie,'x-csrf-token':csrf});
+async function publishCurrentDraft(){
+ const draft=await (await request('/api/profile-settings',{headers:headers()})).json();
+ return request('/api/profile-settings/publish',{method:'POST',headers:headers(),body:JSON.stringify({revision:draft.revision})});
+}
 before(async()=>{
  directory=await mkdtemp(path.join(tmpdir(),'primordial-test-'));
  const env={...process.env,DATA_DIR:directory,PORT:'3197',ADMIN_EMAIL:'owner@example.com',ADMIN_PASSWORD:password,APP_ORIGIN:origin,NODE_ENV:'test',SUPABASE_URL:''};
@@ -128,7 +132,7 @@ test('Liquid Glass is optional and keeps its settings when disabled',async()=>{
  assert.equal((await request(endpoint,{method:'PUT',headers:headers(),body:JSON.stringify(fixture)})).status,400);
  Object.assign(fixture.appearance,{liquidGlass:false,glass:73,blur:31});
  assert.equal((await request(endpoint,{method:'PUT',headers:headers(),body:JSON.stringify(fixture)})).status,200);
- assert.equal((await request(endpoint+'/publish',{method:'POST',headers:headers()})).status,200);
+ assert.equal((await publishCurrentDraft()).status,200);
  const published=await (await request('/api/profiles/'+fixture.username)).json();
  const {liquidGlass,glass,blur}=published.profile.appearance;
  assert.deepEqual({liquidGlass,glass,blur},{liquidGlass:false,glass:73,blur:31});
@@ -141,7 +145,7 @@ test('liquid metal persists as a fixed finish without losing saved glass setting
  assert.equal((await request(endpoint,{method:'PUT',headers:headers(),body:JSON.stringify(fixture)})).status,400);
  fixture.appearance.buttonFinish='metal';
  assert.equal((await request(endpoint,{method:'PUT',headers:headers(),body:JSON.stringify(fixture)})).status,200);
- assert.equal((await request(endpoint+'/publish',{method:'POST',headers:headers()})).status,200);
+ assert.equal((await publishCurrentDraft()).status,200);
  const {profile}=await (await request('/api/profiles/'+fixture.username)).json();
  assert.deepEqual([profile.appearance.buttonFinish,profile.appearance.glass,profile.appearance.blur],['metal',73,22]);
 });
@@ -158,7 +162,7 @@ test('color opacity survives validation, draft storage and publication',async()=
  const draft=await (await request('/api/profile-settings',{headers:headers()})).json();
  assert.equal(draft.profile.appearance.background,'#22222280');
  assert.equal(draft.publishedUsername,initialProfile.username);
- assert.equal((await request('/api/profile-settings/publish',{method:'POST',headers:headers()})).status,200);
+ assert.equal((await publishCurrentDraft()).status,200);
  const published=await (await request('/api/profiles/'+initialProfile.username)).json();
  assert.equal(published.profile.appearance.lightBackground,'#E9E9E900');
  assert.equal(published.profile.appearance.accent,'#FFFFFFA0');
@@ -169,7 +173,7 @@ test('publishing makes the saved draft public and updates metadata',async()=>{
  await request('/api/profile-settings',{method:'PUT',headers:headers(),body:JSON.stringify(profile)});
  const beforePublish=await (await fetch(origin+'/'+profile.username)).text();
  assert.match(beforePublish,/<title>Alex Morgan<\/title>/);
- assert.equal((await request('/api/profile-settings/publish',{method:'POST',headers:headers()})).status,200);
+ assert.equal((await publishCurrentDraft()).status,200);
  const published=(await (await request('/api/profile')).json()).profile;
  assert.equal(published.name,'Ana $& Lia');assert.equal(published.links.length,profile.links.length-1);assert.ok(published.links.every(l=>l.visible));
  const html=await (await fetch(origin+'/'+profile.username)).text();assert.match(html,/<title>Ana \$&amp; Lia<\/title>/);assert.match(html,/property="og:title" content="Título atualizado"/);assert.match(html,/property="og:image"/);
@@ -181,11 +185,21 @@ test('profile editor rejects new hyphenated names and publishes an allowed dotte
  assert.equal((await put()).status,400);
  fixture.username='.Dan_23';
  assert.equal((await put()).status,200);
- assert.equal((await request(endpoint+'/publish',{method:'POST',headers:headers()})).status,200);
+ assert.equal((await publishCurrentDraft()).status,200);
  const response=await request('/.dan_23');
  assert.equal(response.status,200);
  const published=await (await request('/api/profiles/.dan_23')).json();
  assert.equal(published.profile.username,'.dan_23');
+});
+test('publishing stale draft revision is rejected atomically instead of exposing another saved draft',async()=>{
+ const first=structuredClone(initialProfile);first.name='First confirmed draft';
+ const second=structuredClone(initialProfile);second.name='Second private draft';
+ async function save(profile){const response=await request('/api/profile-settings',{method:'PUT',headers:headers(),body:JSON.stringify(profile)});assert.equal(response.status,200);return (await response.json()).revision;}
+ const before=(await (await request('/api/profile')).json()).profile.name;
+ const firstRevision=await save(first);const secondRevision=await save(second);assert.notEqual(firstRevision,secondRevision);
+ const publish=revision=>request('/api/profile-settings/publish',{method:'POST',headers:headers(),body:JSON.stringify({revision})});
+ assert.equal((await publish(firstRevision)).status,409);assert.equal((await (await request('/api/profile')).json()).profile.name,before);
+ assert.equal((await publish(secondRevision)).status,200);assert.equal((await (await request('/api/profile')).json()).profile.name,second.name);
 });
 test('logout revokes the stored session immediately',async()=>{
  assert.equal((await request('/api/logout',{method:'POST',headers:headers()})).status,200);

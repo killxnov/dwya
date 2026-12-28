@@ -44,7 +44,7 @@
 
 .dwya-home{position:relative}
 
-.dwya-home{min-height:100svh;display:grid;place-items:center;overflow:hidden;background:var(--dwya-canvas);color:#fafafa;isolation:isolate}.dwya-home h1{font-size:clamp(90px,20vw,290px);font-weight:400;letter-spacing:-.085em;line-height:1;padding-right:.085em;animation:dwya-enter 1.8s cubic-bezier(.16,1,.3,1) both}@keyframes dwya-enter{from{opacity:0;transform:translateY(32px) scale(.97);filter:blur(16px);letter-spacing:-.04em}to{opacity:1;transform:translateY(0) scale(1);filter:blur(0);letter-spacing:-.085em}}
+.dwya-home{min-height:100svh;display:grid;place-items:center;overflow:hidden;background:var(--dwya-canvas);color:#fafafa;isolation:isolate}.dwya-home h1{font-size:clamp(90px,20vw,290px);font-weight:400;letter-spacing:-.085em;line-height:1;padding-right:.085em;animation:dwya-enter .65s cubic-bezier(.16,1,.3,1) both}@keyframes dwya-enter{from{transform:translateY(8px)}to{transform:translateY(0)}}
 
 /* Text controls keep their focus ring on the border, without shifting the box. */
 :root { --ui-focus: #92929e; --ui-selected-edge: #55555e; --field-focus-invalid: #d78f9b; }

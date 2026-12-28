@@ -1,0 +1,20 @@
+.dwya-legal { max-width: 46rem; margin: 0 auto; padding: 3rem 1.5rem 5rem; color: #ebebeb; line-height: 1.7; }
+.dwya-legal a { color: inherit; }
+.dwya-legal-home { display: inline-block; font-size: 1.6rem; font-weight: 650; text-decoration: none; letter-spacing: -.06em; }
+.dwya-legal-home span { color: #aaa; }
+.dwya-legal-nav, .dwya-legal-bottom { display: flex; gap: 1rem; flex-wrap: wrap; padding: 1rem 0; color: #bbb; font-size: .875rem; }
+.dwya-legal-nav a[aria-current="page"] { color: #fff; text-decoration: underline; text-underline-offset: .25rem; }
+.dwya-legal h1 { font-size: clamp(2rem, 5vw, 3rem); letter-spacing: -.05em; margin: 1.5rem 0 1rem; }
+.dwya-legal h2 { font-size: 1.1rem; margin: 2rem 0 .5rem; font-weight: 600; line-height: 1.35; }
+.dwya-legal p { margin: 0; color: #ccc; font-size: .95rem; }
+.dwya-legal-draft { border: 1px solid #777; border-radius: .75rem; padding: 1rem; background: #141414; }
+.dwya-legal-draft p { margin-top: .5rem; }
+.dwya-legal-bottom { margin-top: 2rem; border-top: 1px solid #333; }
+@media(max-width: 600px){.dwya-legal{padding: 2rem 1.15rem 3rem;}}
+
+/* Large touch targets without introducing additional visual ornament. */
+.dwya-legal-home, .dwya-legal-nav a, .dwya-legal-bottom a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}

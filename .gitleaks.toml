@@ -1,0 +1,10 @@
+title = "DWYA - secret detection without broad exceptions"
+[extend]
+useDefault = true
+
+# Provider-specific prefixes complement the pinned scanner's default rules.
+[[rules]]
+id = "dwya-supabase-secret"
+description = "Supabase privileged secret key"
+regex = '''\bsb_secret_[A-Za-z0-9_-]{15,}\b'''
+keywords = ["sb_secret_"]

@@ -1,0 +1,10 @@
+{
+  "enabled": false,
+  "ownerApproved": false,
+  "source": null,
+  "localDestination": null,
+  "approvedExternalDestination": null,
+  "keyFile": null,
+  "allowOfflineExport": false,
+  "maxSourceAgeHours": 24
+}

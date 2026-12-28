@@ -2,6 +2,7 @@ import ProfileLink from './ProfileLink';
 import { getProfileButtonFinish } from './profile-button-finish.js';
 import { getProfileTheme } from './profile-theme.js';
 import './glass-preview.css';
+import { safeImagePath } from './profile-safety.js';
 
 const SAMPLE_LINKS = [
   { id: 'website', title: 'Meu site', icon: 'globe' },
@@ -45,7 +46,7 @@ export default function GlassPreview({ appearance, links = [] }) {
           '--preview-mobile-position': `${bannerMobile}%`,
         }}
       >
-        {banner && <img className="glass-preview-banner" src={banner} alt="" />}
+        {safeImagePath(banner,true) && <img className="glass-preview-banner" src={safeImagePath(banner,true)} alt="" />}
         <div className={`glass-preview-texture${banner ? ' has-banner' : ''}`} />
         <div className="links-grid profile-link-grid glass-preview-samples">
           {samples.map(link => <ProfileLink key={link.id} link={link} glassEnabled={glassEnabled} sample />)}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AuthActionError, AuthLoading, AuthPending, AuthFieldWarning, AuthPassword, AuthShell, AuthSubmit, useAuthWarnings, warningAttributes } from './AuthShell';
-import { api } from './api';
+import { api, apiErrorMessage, requireOk } from './api';
+import useCooldown from './useCooldown.js';
 import { usernameError } from './username-rules';
 
 export default function Signup() {
@@ -8,6 +9,8 @@ export default function Signup() {
   const [optionsFailed, setOptionsFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const sending = useRef(false);
+  const cooldown=useCooldown(), resendCooldown=useCooldown();
+  const [notice,setNotice]=useState('');
   const [pendingEmail, setPendingEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -21,7 +24,7 @@ export default function Signup() {
 
   async function submit(event) {
     event.preventDefault();
-    if (sending.current || !enabled) return;
+    if (sending.current || !enabled || cooldown.active()) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const username = String(data.get('username') || '').trim();
@@ -35,7 +38,8 @@ export default function Signup() {
       const usernameIssue = usernameError(username);
       if (usernameIssue) next.username = usernameIssue;
       if (!email || form.elements.email.validity.typeMismatch || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) next.email = 'Informe um e-mail válido.';
-      if (password.length < 8) next.password = 'A senha precisa ter pelo menos 8 caracteres.';
+      if ([...password].length < 15) next.password = 'Use uma senha ou frase com pelo menos 15 caracteres.';
+      else if (new TextEncoder().encode(password).length > 72) next.password = 'Use até 72 bytes UTF-8 (acentos e emojis ocupam mais bytes).';
     }
     setError('');
     report(form, next);
@@ -44,30 +48,39 @@ export default function Signup() {
     setBusy(true);
     try {
       if (pendingEmail) {
-        await api('/api/auth/verify', { method: 'POST', body: JSON.stringify({ email: pendingEmail, code }) });
+        requireOk(await api('/api/auth/verify', { method: 'POST', body: JSON.stringify({ email: pendingEmail, code }) }));
         form.reset();
-        location.replace('/login?confirmed=1');
+        location.replace('/login');
       } else {
-        await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ email, username, password }) });
+        requireOk(await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ email, username, password }) }));
         form.reset();
-        setPendingEmail(email);
+        setPendingEmail(email);resendCooldown.start(60);
       }
     } catch (err) {
       if (!pendingEmail && err.status === 409) {
         report(form, { username: 'Esse nome de usuário já está em uso. Escolha outro.' });
       } else if (pendingEmail && err.status === 400) {
         report(form, { code: err.message });
-      } else if (!err.status || err.status >= 500) {
-        setError('Não foi possível conectar. Confira a conexão e tente novamente.');
+      } else if (err.status===429) {
+        cooldown.start(err.retryAfter||60);setError(apiErrorMessage(err));
       } else {
-        setError(err.message);
+        setError(apiErrorMessage(err));
       }
     } finally {
+      if(form.elements.password)form.elements.password.value='';
+      if(form.elements.code)form.elements.code.value='';
       sending.current = false;
       setBusy(false);
     }
   }
 
+  async function resend(){
+    if(sending.current||!pendingEmail||resendCooldown.active())return;
+    sending.current=true;setBusy(true);setError('');setNotice('');
+    try{requireOk(await api('/api/auth/resend',{method:'POST',body:JSON.stringify({email:pendingEmail})}));resendCooldown.start(60);setNotice('Se a confirmação ainda estiver pendente, um novo código será enviado.');}
+    catch(e){if(e.status===429)resendCooldown.start(e.retryAfter||60);setError(apiErrorMessage(e));}
+    finally{sending.current=false;setBusy(false);}
+  }
   const title = pendingEmail ? 'Confirme seu e-mail' : 'Criar conta';
   const pendingLabel = pendingEmail ? 'Confirmando…' : 'Criando conta…';
   if (enabled === null) return <AuthLoading title={title} message="Verificando se o cadastro está disponível…"/>;
@@ -88,7 +101,7 @@ export default function Signup() {
             <div className="auth-field">
               <label htmlFor="auth-code">Código de confirmação</label>
               <input id="auth-code" className="auth-code" name="code" inputMode="numeric" autoComplete="one-time-code"
-                required disabled={busy} {...warningAttributes('code', warnings.code)} />
+                required maxLength={10} pattern="[0-9]{6,10}" disabled={busy} {...warningAttributes('code', warnings.code)} />
               <AuthFieldWarning field="code" message={warnings.code} />
             </div>
           ) : (
@@ -96,7 +109,7 @@ export default function Signup() {
               <div className="auth-field">
                 <label htmlFor="auth-username">Nome de usuário</label>
                 <input id="auth-username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false}
-                  required disabled={busy} {...warningAttributes('username', warnings.username)} />
+                  required maxLength={14} disabled={busy} {...warningAttributes('username', warnings.username)} />
                 <AuthFieldWarning field="username" message={warnings.username} />
               </div>
               <div className="auth-field">
@@ -105,11 +118,14 @@ export default function Signup() {
                   maxLength={254} required disabled={busy} {...warningAttributes('email', warnings.email)} />
                 <AuthFieldWarning field="email" message={warnings.email} />
               </div>
-              <AuthPassword autoComplete="new-password" minLength={8} warning={warnings.password} disabled={busy} />
+              <AuthPassword autoComplete="new-password" minLength={15} warning={warnings.password} disabled={busy} /><p className="auth-feedback">Use ao menos 15 caracteres e até 72 bytes UTF-8. Acentos e emojis ocupam mais bytes. Você pode usar um gerenciador de senhas.</p>
             </>
           )}
           <AuthActionError message={error}/>
-          <AuthSubmit busy={busy} pendingLabel={pendingLabel}>{pendingEmail ? 'Confirmar e-mail' : 'Criar conta'}</AuthSubmit>
+          <AuthSubmit busy={busy} disabled={cooldown.seconds>0} pendingLabel={pendingLabel}>{pendingEmail ? 'Confirmar e-mail' : 'Criar conta'}</AuthSubmit>
+          {cooldown.seconds>0&&<p className="auth-feedback">Aguarde {cooldown.seconds}s.</p>}
+          {pendingEmail&&<div className="auth-extra-actions"><button type="button" className="text-button" onClick={resend} disabled={busy||resendCooldown.seconds>0}>{resendCooldown.seconds>0?`Reenviar em ${resendCooldown.seconds}s`:'Reenviar código'}</button><button type="button" className="text-button" disabled={busy} onClick={()=>{setPendingEmail('');setError('');setNotice('');}}>Usar outro e-mail</button></div>}
+          {notice&&<p className="auth-feedback" role="status">{notice}</p>}
         </form>
       )}
     </AuthShell>

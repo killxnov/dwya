@@ -1,6 +1,11 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "ci/security-validation": false
+    }
+  },
   "framework": "vite",
-  "buildCommand": "npm run build",
+  "buildCommand": "node scripts/legal-release-check.mjs && npm run build",
   "outputDirectory": "dist",
   "regions": [
     "gru1"
@@ -18,8 +23,12 @@
       "destination": "/api?route=:path*"
     },
     {
+      "source": "/media/:owner/:file",
+      "destination": "/api?route=media/:owner/:file"
+    },
+    {
       "source": "/media/:path*",
-      "destination": "https://mznuvsjpvhulomhzzeog.supabase.co/storage/v1/object/public/profile-images/:path*"
+      "destination": "/api/not-found"
     },
     {
       "source": "/admin",
@@ -58,6 +67,18 @@
       "destination": "/assets/auth-shell.html"
     },
     {
+      "source": "/recuperar-senha",
+      "destination": "/assets/auth-shell.html"
+    },
+    {
+      "source": "/privacidade",
+      "destination": "/assets/auth-shell.html"
+    },
+    {
+      "source": "/termos",
+      "destination": "/assets/auth-shell.html"
+    },
+    {
       "source": "/:username",
       "destination": "/api/page?username=:username"
     },
@@ -81,6 +102,18 @@
         {
           "key": "X-Frame-Options",
           "value": "DENY"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' 'sha256-LBPON/KOvHhDYHo/PLk/j5vgDKIwy223hBeF0eHAm+o='; script-src-attr 'none'; style-src 'self'; style-src-elem 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src 'none'; form-action 'self'; worker-src 'self'; media-src 'self'; manifest-src 'self'"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=(), browsing-topics=()"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=63072000"
         }
       ]
     },
@@ -90,6 +123,14 @@
         {
           "key": "X-Robots-Tag",
           "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
         }
       ]
     },
@@ -99,6 +140,14 @@
         {
           "key": "X-Robots-Tag",
           "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
         }
       ]
     },
@@ -108,6 +157,14 @@
         {
           "key": "X-Robots-Tag",
           "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
         }
       ]
     },
@@ -117,6 +174,14 @@
         {
           "key": "X-Robots-Tag",
           "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
         }
       ]
     },
@@ -130,6 +195,10 @@
         {
           "key": "Cache-Control",
           "value": "private, no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
         }
       ]
     },
@@ -139,6 +208,14 @@
         {
           "key": "X-Robots-Tag",
           "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
         }
       ]
     },
@@ -152,19 +229,111 @@
         {
           "key": "Cache-Control",
           "value": "private, no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    },
+    {
+      "source": "/recuperar-senha",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    },
+    {
+      "source": "/privacidade",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    },
+    {
+      "source": "/termos",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    },
+    {
+      "source": "/assets/auth-shell.html",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    },
+    {
+      "source": "/media/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
         }
       ]
     }
   ],
   "functions": {
     "api/page.js": {
-      "includeFiles": "dist/index.html"
+      "includeFiles": "{dist/index.html,server/password-blocklist.bin}",
+      "maxDuration": 15
     },
     "api/admin-page.js": {
-      "includeFiles": "dist/index.html"
+      "includeFiles": "{dist/index.html,server/password-blocklist.bin}",
+      "maxDuration": 15
     },
     "api/not-found.js": {
-      "includeFiles": "dist/index.html"
+      "includeFiles": "dist/index.html",
+      "maxDuration": 15
+    },
+    "api/index.js": {
+      "includeFiles": "server/password-blocklist.bin",
+      "maxDuration": 30
     }
   }
 }

@@ -1,0 +1,4 @@
+html[data-private-obscured] [data-private-content] { visibility: hidden !important; pointer-events: none; }
+.private-session-notice { position:fixed; inset:0; display:grid; place-content:center; justify-items:center; gap:16px; z-index:1000; background:#111; color:#eee; text-align:center; padding:24px; }
+.private-session-notice button { min-height:44px; }
+.private-session-notice:focus-within { pointer-events:auto; }

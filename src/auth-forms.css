@@ -76,3 +76,8 @@
 .auth-progress-icon { flex: none; animation: auth-progress .8s linear infinite; }
 @keyframes auth-progress { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .auth-progress-icon { animation: none; } }
+
+.auth-legal-links,.auth-extra-actions {display:flex;flex-wrap:wrap;justify-content:center;gap:12px 18px;margin-top:12px;font-size:.81rem;}
+.auth-legal-links a,.auth-extra-actions button {color:#ddd;text-decoration:underline;text-underline-offset:3px;min-height:30px;display:inline-flex;align-items:center;}
+.auth-extra-actions :disabled {opacity:.72;text-decoration:none;}
+.auth-legal-links a:focus-visible,.auth-extra-actions button:focus-visible {outline:2px solid #fff;outline-offset:3px;}

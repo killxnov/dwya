@@ -1,0 +1,36 @@
+name: Security CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    # Exact CI validation branch; never run a deployment in this workflow.
+    branches: [main, "ci/security-validation"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security:
+    name: Security gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Isolated test, build, dependency and secret checks
+        run: node scripts/ci-gate.mjs
+        # SBOM is generated and validated in memory; no public artifact upload.

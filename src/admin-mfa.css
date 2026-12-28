@@ -1,0 +1,17 @@
+ .admin-mfa {max-width:540px;width:100%;margin:auto;display:grid;gap:17px;text-align:left;}
+.admin-mfa h1 {font-size:1.4rem;line-height:1.4;}
+.admin-mfa p {font-size:.9rem;line-height:1.55;color:inherit;}
+.admin-mfa .auth-form {display:grid;gap:14px;}
+.admin-mfa .auth-field {display:grid;gap:7px;}
+.admin-mfa button {min-height:44px;}
+.mfa-enrollment {display:grid;gap:12px;}
+.mfa-qr {background:#fff;object-fit:contain;padding:8px;width:180px;height:180px;}
+.mfa-secret {user-select:all;overflow-wrap:anywhere;display:block;padding:8px;font-size:.9rem;border:1px solid var(--border);}
+
+/* The standalone MFA panel shares auth styles but may use the light editor theme. */
+.profile-editor[data-editor-theme="light"] .admin-mfa + .auth-footer a { color: #292932; }
+
+.profile-mfa-workspace { width: min(100%, 620px); margin: auto; padding: 24px; }
+.profile-mfa-workspace .mfa-profile-note { max-width: 540px; margin: 16px auto 0; font-size: .875rem; line-height:1.5; }
+.mfa-profile-actions { display:flex; justify-content:center; gap:12px; margin-top:16px; }
+.mfa-profile-actions button,.mfa-profile-actions a { min-height:44px; }

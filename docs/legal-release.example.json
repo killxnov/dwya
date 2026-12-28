@@ -1,0 +1,14 @@
+{
+  "approved": false,
+  "controller": "",
+  "contact": "",
+  "effectiveDate": "",
+  "reviewedAt": "",
+  "policyVersion": "",
+  "sourceSha256": "",
+  "retentionReviewed": false,
+  "processorsReviewed": false,
+  "rightsChannelTested": false,
+  "incidentRunbookApproved": false,
+  "backupRestoreTested": false
+}

@@ -1,8 +1,13 @@
+import express from 'express';
+import { createPublicPageBudget } from '../server/request-rate-limits.js';
 import { loadPublicProfile } from '../server/cloud.js';
-import { notFoundDocument, profileDocument, readBuiltPage } from '../server/page-shell.js';
+import { notFoundDocument, profileDocument, readBuiltPage, CANONICAL_SITE_ORIGIN } from '../server/page-shell.js';
 
-export function createPageHandler(readShell = readBuiltPage) {
-  return async function profilePage(req,res) {
+export function createPageHandler(readShell = readBuiltPage, budget = createPublicPageBudget()) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(...budget);
+  app.use(async function profilePage(req,res) {
     res.setHeader('Cache-Control', 'private, no-store');
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.setHeader('Allow', 'GET, HEAD');
@@ -19,14 +24,16 @@ export function createPageHandler(readShell = readBuiltPage) {
       if (!row) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
       if (req.method === 'HEAD') return res.end();
       const html = await readShell();
-      const origin = process.env.APP_ORIGIN || 'https://dwya.lat';
-      return res.end(row ? profileDocument(html, row.published, username, origin) : notFoundDocument(html));
+      const origin = process.env.APP_ORIGIN || CANONICAL_SITE_ORIGIN;
+      return res.end(row ? profileDocument(html, row.published, username, origin, row.mediaVariants) : notFoundDocument(html));
     } catch {
       res.statusCode = 503;
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
       return res.end('Não foi possível carregar esta página. Tente novamente.');
     }
-  };
+  });
+  app.use((_err,_req,res,_next)=>res.set('Cache-Control','private, no-store').status(503).type('text').send('Nao foi possivel carregar esta pagina. Tente novamente.'));
+  return app;
 }
 
 export default createPageHandler();

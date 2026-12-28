@@ -182,3 +182,14 @@
     transform: none;
   }
 }
+
+.profile-link-destination {display:block; font-size:.7rem; color:inherit; opacity:.9; overflow-wrap:anywhere; margin-top:3px;}
+.profile-external-note {display:block; text-align:center; color:var(--text); opacity:.8; margin:20px auto; padding:0 12px; font-size:.72rem;}
+.profile-effects-toggle {position:fixed; right:12px; bottom:12px; z-index:3; border:1px solid var(--border); background:var(--page-bg); color:var(--text); padding:8px 12px; min-height:44px; border-radius:10px; font-size:.72rem;}
+.profile-page[data-theme='light'] .profile-effects-toggle {color:#202020; border-color:#777;}
+.profile-effects-toggle:focus-visible {outline:2px solid currentColor; outline-offset:3px;}
+
+.home-legal-links {position:fixed;bottom:12px;left:0;right:0;display:flex;justify-content:center;gap:16px;z-index:3;font-size:.75rem;}
+.profile-legal-links {display:flex;justify-content:center;gap:16px;padding:4px 12px 24px;font-size:.75rem;color:var(--text);}
+.home-legal-links a,.profile-legal-links a {padding:8px 4px;min-height:24px;text-decoration:underline;text-underline-offset:3px;}
+.home-legal-links a {color:#eee;}

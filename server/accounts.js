@@ -1,13 +1,23 @@
 import { z } from 'zod';
 import { initialProfile, profileSchema, usernameSchema } from './schema.js';
+import { passwordBlocklist } from './password-blocklist.js';
 
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
-const password = z.string().min(8).max(256);
-const signup = z.object({ username: usernameSchema, email, password });
-const confirm = z.object({ email, code: z.string().regex(/^\d{6,10}$/) });
+// Provider bcrypt accepts at most 72 UTF-8 bytes; never truncate or normalize the actual credential.
+export const passwordBlocklistReady=passwordBlocklist.available;
+export const isAllowedPassword = value => typeof value === 'string' &&
+  [...value].length >= 15 && Buffer.byteLength(value,'utf8') <= 72 &&
+  !passwordBlocklist.matches(value) && !/^([\s\S])\1+$/u.test(value);
+const password = z.string().refine(isAllowedPassword,'Use ao menos 15 caracteres, ate 72 bytes UTF-8, evitando senhas comuns.');
+const signup = z.strictObject({ username: usernameSchema, email, password });
+const confirm = z.strictObject({ email, code: z.string().regex(/^\d{6,10}$/) });
+const reset = confirm.extend({ password });
+const emailRequest = z.strictObject({email});
 
 export const parseSignup = input => signup.safeParse(input);
 export const parseConfirmation = input => confirm.safeParse(input);
+export const parseEmailRequest = input => emailRequest.safeParse(input);
+export const parseRecoveryReset = input => reset.safeParse(input);
 
 export function accountDraft(username) {
   return profileSchema.parse({

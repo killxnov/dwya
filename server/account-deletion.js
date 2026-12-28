@@ -26,9 +26,9 @@ export async function verifyDeletionPassword(client, user, body) {
 
 export async function deleteAccountData(admin, userId) {
   if (!isAccountId(userId)) throw new Error('Invalid account identity');
-  const bucket = admin.storage.from('profile-images');
   const pageSize = 100;
   let remainingPages = 512;
+  let bucket;
 
   async function drain(prefix, depth) {
     if (depth > 32) throw new Error('Account storage cleanup failed');
@@ -55,7 +55,7 @@ export async function deleteAccountData(admin, userId) {
   }
 
   try {
-    await drain(userId, 0);
+    for(const bucketName of ['profile-images-staging','profile-images']) { bucket = admin.storage.from(bucketName); await drain(userId, 0); }
   } catch {
     throw new Error('Account storage cleanup did not finish');
   }

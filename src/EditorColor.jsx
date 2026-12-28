@@ -33,12 +33,13 @@ function fromHsl({ h, s, l }, alpha) {
 }
 
 function Slider({ label, value, max, unit, onChange, track }) {
+  const id = useId();
   const shown = Math.round(value);
   return (
-    <label className="editor-color-slider">
+    <label className="editor-color-slider" htmlFor={id}>
       <span>{label}<output aria-hidden="true">{shown}{unit}</output></span>
-      <input type="range" min="0" max={max} value={shown}
-        aria-valuetext={shown + unit}
+      <input id={id} type="range" min="0" max={max} value={shown}
+        aria-label={label} aria-valuetext={shown + unit}
         onChange={event => onChange(Number(event.target.value))}
         style={{ '--range-progress': (shown / max) * 100 + '%', '--editor-color-track': track }} />
     </label>
