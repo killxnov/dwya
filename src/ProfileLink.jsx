@@ -1,5 +1,6 @@
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { SocialIcon } from './icons';
+import { safeLinkUrl } from './profile-safety.js';
 import './profile-controls.css';
 
 // Keep the shape of legacy links even when their retired brand icon falls back to Link.
@@ -27,8 +28,10 @@ export default function ProfileLink({ link, glassEnabled, sample = false }) {
 
   if (sample) return <div className={className}>{content}</div>;
 
+  const href=safeLinkUrl(link.url);
+  if(!href)return null;
   return (
-    <a className={className} data-link-name={link.title} href={link.url} target="_blank"
+    <a className={className} data-link-name={link.title} href={href} target="_blank"
       rel="noopener noreferrer ugc nofollow" aria-label={`${link.title} (abre em nova aba)`}>
       {content}
     </a>

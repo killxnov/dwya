@@ -1,0 +1,43 @@
+name: Security CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    # Exact CI validation branch; never run a deployment in this workflow.
+    branches: [main, "ci/security-hotfix", "ci/security-validation"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security:
+    name: Security gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Verify hotfix scope before testing
+        if: github.ref == 'refs/heads/ci/security-hotfix' || github.head_ref == 'ci/security-hotfix'
+        shell: bash
+        run: |
+          git merge-base --is-ancestor 579c0064e9ed270c12ec3b551a0e9527fb8a0d73 HEAD
+          git diff --quiet 579c0064e9ed270c12ec3b551a0e9527fb8a0d73 HEAD -- supabase ':(glob)**/*.sql'
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; const branches=JSON.parse(readFileSync("vercel.json","utf8"))?.git?.deploymentEnabled; if (branches?.["ci/security-hotfix"] !== false || branches?.["ci/security-validation"] !== false) process.exit(1)'
+      - name: Isolated test, build, dependency and secret checks
+        run: node scripts/ci-gate.mjs
+        # SBOM is generated and validated in memory; no public artifact upload.

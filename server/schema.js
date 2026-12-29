@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { safeImagePath, safeLinkUrl } from '../src/profile-safety.js';
 import { isLegacyUsername, usernameError } from '../src/username-rules.js';
 
 // Retired icon names stay readable/savable for existing profiles; the UI falls back to Link.
@@ -20,7 +21,7 @@ export const profileWriteSchema = currentUsername => profileSchema.extend({
 });
 export const profileSchema = z.object({
   name: text(60).min(1), username: usernameSchema, bio: text(240), role: text(80), location: text(80), available: z.boolean(), availability: text(60), avatar: image,
-  links: z.array(z.object({ id: z.string().uuid(), title: text(60).min(1), subtitle: text(100), url: z.string().max(2048).refine(v => { try { return ['https:', 'http:', 'mailto:'].includes(new URL(v).protocol); } catch { return false; } }, 'Use um endereço http, https ou mailto válido.'), icon: z.enum(icons), customIcon: image, visible: z.boolean(), featured: z.boolean() })).max(30),
+  links: z.array(z.object({ id: z.string().uuid(), title: text(60).min(1), subtitle: text(100), url: z.string().max(2048).refine(v => { return Boolean(safeLinkUrl(v)); }, 'Use um endereço http, https ou mailto válido.'), icon: z.enum(icons), customIcon: image, visible: z.boolean(), featured: z.boolean() })).max(30),
   appearance: z.object({ defaultTheme: z.enum(['dark', 'light']), background: color, lightBackground: color, accent: color, banner: image, bannerDesktop: number(0, 100), bannerMobile: number(0, 100), gradient: number(0, 100), liquidGlass: z.boolean().default(true), buttonFinish: z.enum(['glass', 'matte', 'metal']).optional(), glass: number(8, 90), blur: number(0, 40), effect: z.enum(['none', 'rain', 'snow', 'orbs']), intensity: number(1, 100), speed: number(1, 100), size: number(1, 100), opacity: number(1, 100) }),
   seo: z.object({ title: text(100).min(1), description: text(200), image }),
 }).strict();
@@ -34,3 +35,14 @@ export const initialProfile = {
   appearance: { defaultTheme: 'dark', background: '#000000', lightBackground: '#f2f2f2', accent: '#ffffff', banner: '/images/mountains.webp', bannerDesktop: 48, bannerMobile: 48, gradient: 85, liquidGlass: true, glass: 36, blur: 18, effect: 'orbs', intensity: 18, speed: 20, size: 32, opacity: 12 },
   seo: { title: 'Alex Morgan — Design, código e conexões', description: 'Designer e desenvolvedor. Conheça meu trabalho, acompanhe minhas ideias e vamos criar algo juntos.', image: '/images/mountains.webp' }
 };
+
+/* Explicit public projection: malformed documents fail closed, hidden links and
+   unknown fields are never returned by the BFF. The legacy Data API grants are
+   not changed by this schema-compatible maintenance patch. */
+export function sanitizePublishedProfile(payload,username){
+ if(!payload||typeof payload!=='object'||Array.isArray(payload)||!Array.isArray(payload.links)||payload.links.length>30||!payload.appearance||!payload.seo)return null;
+ const copy={...payload,avatar:safeImagePath(payload.avatar),appearance:{...payload.appearance,banner:safeImagePath(payload.appearance.banner)},seo:{...payload.seo,image:safeImagePath(payload.seo.image)},
+  links:payload.links.filter(link=>link?.visible===true&&safeLinkUrl(link.url)).map(link=>({...link,url:safeLinkUrl(link.url),customIcon:safeImagePath(link.customIcon)}))};
+ const parsed=profileWriteSchema(username).strip().safeParse(copy);
+ return parsed.success&&parsed.data.username===username?parsed.data:null;
+}
