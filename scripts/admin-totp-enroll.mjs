@@ -94,31 +94,97 @@ export async function enrollAdmin({client,owner,io}){
  }finally{await signOut();}
 }
 
+export function createMaskedInputParser(){
+ let value='',escape='',pasting=false,finished=false;
+ const terminate=(kind,extra={})=>{
+  finished=true;const out=value;value='';escape='';
+  return kind==='done'?{kind,value:out,...extra}:{kind};
+ };
+ return {
+  get escapePending(){return Boolean(escape);},
+  feed(chunk){
+   if(finished)return {kind:'invalid'};
+   const chars=Array.from(chunk);
+   for(let i=0;i<chars.length;i++){
+    const c=chars[i];
+    if(c==='\u0003'||c==='\u0004')return terminate('cancelled');
+    if(escape||c==='\u001b'){
+     escape+=c;
+     const marker=pasting?'\u001b[201~':'\u001b[200~';
+     if(!marker.startsWith(escape))return terminate('invalid');
+     if(escape===marker){escape='';pasting=!pasting;}
+     continue;
+    }
+    if(c==='\r'||c==='\n'){
+     if(pasting)return terminate('invalid');
+     const rest=chars.slice(i+1).join('');
+     if(rest!==''&&!(c==='\r'&&rest==='\n'))return terminate('invalid');
+     return terminate('done',{skipFollowingLF:c==='\r'&&rest===''});
+    }
+    if(c==='\b'||c==='\u007f'){
+     if(pasting)return terminate('invalid');
+     value=Array.from(value).slice(0,-1).join('');continue;
+    }
+    if(c.codePointAt(0)<32||c.codePointAt(0)===127||value.length+c.length>1024)return terminate('invalid');
+    value+=c;
+   }
+   return {kind:'pending'};
+  },
+  discard(){value='';escape='';finished=true;}
+ };
+}
+
+export async function askSetupValue(io,kind){
+ const owner=kind==='owner';
+ if(!owner&&kind!=='key')throw Error('INPUT_REJECTED');
+ for(let attempt=0;attempt<3;attempt++){
+  let answer;
+  try{
+   answer=await io.ask(owner?
+    'UUID do titular confirmado em SITE_ADMIN_IDS (36 caracteres, sem aspas ou colchetes): ':
+    'Chave sb_publishable_ do projeto DWYA (nunca service/secret): ');
+  }catch(err){
+   if(err?.message!=='INPUT_INVALID')throw err;
+   io.info('Entrada não reconhecida pelo terminal. Digite ou use a opção Colar do terminal; não use atalhos que enviem caracteres de controle.');
+   continue;
+  }
+  const candidate=owner?answer.trim():answer;
+  if((owner?UUID:KEY).test(candidate))return candidate;
+  io.info(owner?'UUID inválido. Informe apenas um UUID com os quatro hífens, sem JSON, aspas ou parênteses.':
+    'Formato de chave inválido. Use exclusivamente a chave publishable do projeto DWYA, sem espaços ou aspas.');
+ }
+ throw Error(owner?'INVALID_OWNER':'PUBLISHABLE_KEY_REQUIRED');
+}
+
 function terminalIO(){
  const {stdin,stderr,stdout}=process;
  if(!stdin.isTTY||!stdout.isTTY||!stderr.isTTY||typeof stdin.setRawMode!=='function')throw Error('PRIVATE_TTY_REQUIRED');
- let alternate=false;
+ let alternate=false,skipLeadingLF=false;
  const info=(msg)=>stderr.write(msg+'\n');
  const clearSecret=()=>{if(alternate){stderr.write('\x1b[2J\x1b[H\x1b[?1049l');alternate=false;}};
  const secret=(value)=>{stderr.write('\x1b[?1049h\x1b[2J\x1b[H');alternate=true;info('Chave TOTP (não copie em chat, logs, arquivos ou histórico):');info(value);};
  const ask=(label)=>new Promise((resolve,reject)=>{
-  let input='';
-  stderr.write(label);stdin.setRawMode(true);stdin.resume();stdin.setEncoding('utf8');
-  const finish=(error)=>{stdin.off('data',read);stdin.setRawMode(false);stdin.pause();stderr.write('\n');const out=input;input='';error?reject(Error('INPUT_CANCELLED')):resolve(out);};
+  const parser=createMaskedInputParser();
+  let timer,settled=false;
+  stderr.write(label);stdin.setRawMode(true);stdin.setEncoding('utf8');
+  const finish=(result)=>{
+   if(settled)return;
+   settled=true;clearTimeout(timer);parser.discard();stdin.off('data',read);stdin.pause();stdin.setRawMode(false);stderr.write('\n');
+   skipLeadingLF=result.skipFollowingLF===true;
+   if(result.kind==='done')resolve(result.value);
+   else reject(Error(result.kind==='cancelled'?'INPUT_CANCELLED':'INPUT_INVALID'));
+  };
   function read(chunk){
-   for(const char of chunk){
-    if(char==='\u0003'||char==='\u0004'||char==='\u001b'){finish(true);return;}
-    if(char==='\r'||char==='\n'){finish(false);return;}
-    if(char==='\b'||char==='\u007f'){input=Array.from(input).slice(0,-1).join('');continue;}
-    if(char.codePointAt(0)<32||char.codePointAt(0)===127||input.length>=1024){finish(true);return;}
-    input+=char;
-   }
+   if(skipLeadingLF&&chunk.length){skipLeadingLF=false;if(chunk.startsWith('\n'))chunk=chunk.slice(1);}
+   clearTimeout(timer);
+   const result=parser.feed(chunk);
+   if(result.kind!=='pending'){finish(result);return;}
+   if(parser.escapePending)timer=setTimeout(()=>finish({kind:'invalid'}),200);
   }
-  stdin.on('data',read);
+  stdin.on('data',read);stdin.resume();
  });
  return {info,ask,secret,clearSecret};
 }
-
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  let io;
  try{
@@ -126,12 +192,16 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   io=terminalIO();
   io.info('Somente titular, Windows Terminal privado, sem transcrição, gravação, compartilhamento, redirecionamento ou automação. A confirmação de novo fator pode revogar outras sessões. Não remova fatores existentes.');
   if(await io.ask('Digite AUTORIZO para confirmar: ')!=='AUTORIZO')throw Error('CANCELLED');
-  const owner=await io.ask('UUID do titular confirmado em SITE_ADMIN_IDS (não de outra conta): ');
-  if(!UUID.test(owner))throw Error('INVALID_OWNER');
-  const key=await io.ask('Chave sb_publishable_ do projeto DWYA (nunca service/secret): ');
+  io.info('A entrada é invisível por segurança. Digite ou cole pelo menu do terminal (não use Ctrl+V se ele enviar caracteres de controle), depois pressione Enter.');
+  const owner=await askSetupValue(io,'owner');
+  const key=await askSetupValue(io,'key');
   const json=await enrollAdmin({client:newClient(key),owner,io});
   io.info('Resultado: copie apenas o JSON abaixo para SITE_ADMIN_TOTP_FACTORS (Sensitive, Production) na Vercel. Não envie em chat.');
   process.stdout.write(json+'\n');
- }catch{process.stderr.write('Operação não concluída. Se houve cadastro parcial, preserve os autenticadores existentes e solicite revisão antes de repetir; nenhum ID será emitido.\n');process.exitCode=1;}
+ }catch(err){
+  if(err?.message==='INVALID_OWNER')process.stderr.write('Limite de tentativas: UUID no formato incorreto. Nenhuma conexão foi iniciada.\n');
+  if(err?.message==='PUBLISHABLE_KEY_REQUIRED')process.stderr.write('Limite de tentativas: chave publishable no formato incorreto. Nenhuma conexão foi iniciada.\n');
+  if(err?.message==='INPUT_INVALID')process.stderr.write('Entrada do terminal não reconhecida. Use digitação direta em terminal privado.\n');
+  process.stderr.write('Operação não concluída. Se houve cadastro parcial, preserve os autenticadores existentes e solicite revisão antes de repetir; nenhum ID será emitido.\n');process.exitCode=1;}
  finally{io?.clearSecret();}
 }

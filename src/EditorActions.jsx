@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CircleAlert, Loader2, Save } from 'lucide-react';
 import './editor-actions.css';
 
-export default function EditorActions({ visible, saving, uploading=false, error, onSave }) {
+export default function EditorActions({ visible, saving, uploading=false, error, onSave, publicationAllowed=false }) {
  const [keyboardOpen,setKeyboardOpen]=useState(false);
  const barRef=useRef(null);
  useEffect(()=>{
@@ -37,12 +37,12 @@ export default function EditorActions({ visible, saving, uploading=false, error,
  return <div className="editor-actions-viewport" data-visible={visible||undefined} data-keyboard-open={keyboardOpen||undefined} inert={!visible||keyboardOpen}>
   <section ref={barRef} className="editor-actions-bar" aria-label="Ações do perfil">
    {error&&<p className="editor-actions-error" role="alert"><CircleAlert size={16} aria-hidden="true"/>{error}</p>}
-   <p className="editor-save-warning" id="editor-save-warning">Ao salvar, as alterações são publicadas no seu perfil.</p>
+   <p className="editor-save-warning" id="editor-save-warning">{publicationAllowed?"Ao salvar, seu perfil será atualizado publicamente. Não compartilhe informações que identifiquem sua rotina. Cópias externas podem permanecer.":"Salve somente o rascunho. Nenhuma nova publicação será realizada."}</p>
    <div className="editor-actions-row">
     <span className="editor-actions-status" role="status" aria-atomic="true">{visible?message:''}</span>
     <div className="editor-actions-buttons" aria-busy={saving}>
      <button type="button" className="primary-button editor-action" data-publish-trigger onClick={onSave} disabled={saving||uploading} aria-describedby={saving?undefined:'editor-save-warning'}>
-      {saving?<Loader2 size={16} className="spin" aria-hidden="true"/>:<Save size={16} aria-hidden="true"/>}{saving?'Salvando…':'Salvar'}
+      {saving?<Loader2 size={16} className="spin" aria-hidden="true"/>:<Save size={16} aria-hidden="true"/>}{saving?'Salvando…':(publicationAllowed?'Salvar':'Salvar rascunho')}
      </button>
     </div>
    </div>

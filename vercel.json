@@ -19,6 +19,10 @@
   ],
   "rewrites": [
     {
+      "source": "/sitemap.xml",
+      "destination": "/api/sitemap"
+    },
+    {
       "source": "/api/:path*",
       "destination": "/api?route=:path*"
     },
@@ -319,6 +323,10 @@
     }
   ],
   "functions": {
+    "api/sitemap.js": {
+      "includeFiles": "server/password-blocklist.bin",
+      "maxDuration": 15
+    },
     "api/page.js": {
       "includeFiles": "{dist/index.html,server/password-blocklist.bin}",
       "maxDuration": 15

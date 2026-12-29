@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { MapPin } from 'lucide-react';
 import { getProfileTheme } from './profile-theme.js';
 import ProfileLink from './ProfileLink';
+import ProfileReport from './ProfileReport';
 import { getProfileButtonFinish } from './profile-button-finish.js';
 import Particles from './Particles';
 import CornerNav from './CornerNav';
@@ -35,7 +36,7 @@ export default function Profile({profile,preview=false,mediaVariants}) {
         <div className="links-grid profile-link-grid">{visible.map(link=><ProfileLink key={link.id} link={link} glassEnabled={glassEnabled} privateView={preview}/>)}</div>{visible.length===0&&<p className="empty-links">Novas conexões em breve.</p>}
       </section>
       
-    <small className="profile-external-note">Links de terceiros são fornecidos pelo proprietário do perfil.</small><nav className="profile-legal-links" aria-label="Documentos legais"><a href="/privacidade">Privacidade</a><a href="/termos">Termos</a></nav></main>
+    <small className="profile-external-note">Links de terceiros são fornecidos pelo proprietário do perfil.</small><nav className="profile-legal-links" aria-label="Documentos legais"><a href="/privacidade">Privacidade</a><a href="/termos">Termos</a>{!preview&&<ProfileReport username={profile.username}/>}</nav></main>
     
   </div>;
 }

@@ -26,3 +26,17 @@ test('nonstandard method is redacted and a log sink failure does not break respo
  assert.equal(invoke({route:{path:'/api/login'},method:'SECRET'},401).events[0].method,'OTHER');
  assert.doesNotThrow(()=>invoke({route:{path:'/api/login'},method:'POST'},500,()=>{throw Error('sink');}));
 });
+
+test('moderation logs only static route templates, never reporter or report ID',()=>{
+ const marker='PRIVATE-REPORT-SENTINEL';
+ const {events}=invoke({route:{path:'/api/admin/reports/:id/detail'},method:'POST',url:'/api/admin/reports/'+marker+'/detail',body:{reporterEmail:marker,password:marker},params:{id:marker},user:{email:marker}},200);
+ assert.equal(events[0].route,'/api/admin/reports/:id/detail');
+ assert.ok(!JSON.stringify(events).includes(marker));
+});
+test('age review logs contain only static route metadata; no declaration, target identity or rationale',()=>{
+ const marker='PRIVATE-AGE-SENTINEL';
+ for(const path of ['/api/auth/age','/api/admin/age-reviews','/api/admin/age-reviews/:ownerId/decision']){
+  const {events}=invoke({route:{path},method:'POST',url:'/api/admin/age-reviews/'+marker+'/decision',body:{ageBand:marker,reasonCode:marker,password:marker},params:{ownerId:marker},user:{id:marker}},403);
+  assert.equal(events.length,1);assert.equal(events[0].route,path);assert.ok(!JSON.stringify(events).includes(marker));
+ }
+});

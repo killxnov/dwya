@@ -22,7 +22,7 @@ const approvedBackupFactor='a5feebcd-b9ba-40ec-86f2-777777777777',unapprovedFact
 const mockSiteAdmin = { ...mockUser, id:siteAdminId, email:'site-admin@example.test', user_metadata:{},factors:[{id:testFactorId,status:'verified',factor_type:'totp',friendly_name:'Fixture'},{id:approvedBackupFactor,status:'verified',factor_type:'totp',friendly_name:'Backup'},{id:unapprovedFactor,status:'verified',factor_type:'totp',friendly_name:'Unapproved'}] };
 const deletedUsers = new Set();
 const pendingDeletion = new Set(), sessions=new Map();let lastTouch;
-let quotaDenied=false;
+let quotaDenied=false,ageGate=true;const ageStates=new Map(),reviewActions=[];
 const storageObjects = new Map();
 const destructiveCalls = [];
 let tokenRequests = 0, storageRemoveStatus = 200;
@@ -40,10 +40,10 @@ function fixtureUser(init) {
   const token = new Headers(init?.headers).get('authorization');
   return [`Bearer ${mockAdminAccess}`,`Bearer ${mockAdminAal1Access}`].includes(token) ? mockSiteAdmin : mockUser;
 }
-const previous = Object.fromEntries(['APP_ORIGIN', 'NODE_ENV', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'SESSION_COOKIE_KEY', 'SUPABASE_SECRET_KEY', 'ENABLE_PUBLIC_SIGNUP', 'ENABLE_PWNED_PASSWORDS_CHECK', 'SITE_ADMIN_IDS','SITE_ADMIN_TOTP_FACTORS'].map(key => [key, process.env[key]]));
+const previous = Object.fromEntries(['APP_ORIGIN', 'NODE_ENV', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'SESSION_COOKIE_KEY', 'SUPABASE_SECRET_KEY', 'ENABLE_PUBLIC_SIGNUP', 'ENABLE_AGE_ADMISSION', 'ENABLE_PWNED_PASSWORDS_CHECK', 'SITE_ADMIN_IDS','SITE_ADMIN_TOTP_FACTORS'].map(key => [key, process.env[key]]));
 
 before(async () => {
-  Object.assign(process.env, { SUPABASE_SECRET_KEY:'test-service-key', ENABLE_PUBLIC_SIGNUP:'true', ENABLE_PWNED_PASSWORDS_CHECK:'false', SITE_ADMIN_IDS:siteAdminId, SITE_ADMIN_TOTP_FACTORS:JSON.stringify({[siteAdminId]:[testFactorId,approvedBackupFactor]}), APP_ORIGIN: origin, NODE_ENV: 'production', SUPABASE_URL: authOrigin, SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key', SESSION_COOKIE_KEY: Buffer.alloc(32, 11).toString('base64url') });
+  Object.assign(process.env, { SUPABASE_SECRET_KEY:'test-service-key', ENABLE_PUBLIC_SIGNUP:'true', ENABLE_AGE_ADMISSION:'true', ENABLE_PWNED_PASSWORDS_CHECK:'false', SITE_ADMIN_IDS:siteAdminId, SITE_ADMIN_TOTP_FACTORS:JSON.stringify({[siteAdminId]:[testFactorId,approvedBackupFactor]}), APP_ORIGIN: origin, NODE_ENV: 'production', SUPABASE_URL: authOrigin, SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key', SESSION_COOKIE_KEY: Buffer.alloc(32, 11).toString('base64url') });
   globalThis.fetch = async (input, init) => {
     const target = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
     assert.equal(target.origin, authOrigin, 'The provider client must not contact any real service');
@@ -58,7 +58,13 @@ before(async () => {
       assert.equal(new Headers(init.headers).get('apikey'),'test-service-key','RPC must be service-only');
       const name=target.pathname.split('/').at(-1), args=JSON.parse(init.body);
       if(name==='dwya_consume_quota')return Response.json(!quotaDenied);
-      if(name==='dwya_create_signup_intent')return Response.json(true);
+      if(name==='dwya_age_admission_enabled')return Response.json(ageGate);
+       if(name==='dwya_get_age_status')return Response.json(ageStates.get(args.p_owner)||{ageBand:'adult',declarationVersion:'dwya-16plus-v1',reviewNeeded:false,publicationAllowed:true});
+       if(name==='dwya_flag_safety_review'){ageStates.set(args.p_owner,{ageBand:'unknown',declarationVersion:null,reviewNeeded:true,publicationAllowed:false,safetyReviewRequired:true});return Response.json(true);}
+       if(name==='dwya_admin_resolve_age_review'){assert.equal(args.p_actor,siteAdminId);assert.equal(args.p_native_sid,adminProviderSid);assert.equal(args.p_factor_id,nativeFactor);assert.equal(args.p_policy_version,'dwya-16plus-v1');reviewActions.push(args);return Response.json(reviewActions.length===1||reviewActions.at(-2)?.p_action!==args.p_action);}
+       if(name==='dwya_admin_age_reviews'){if(args.p_actor!==siteAdminId||args.p_native_sid!==adminProviderSid||args.p_factor_id!==nativeFactor)return Response.json(null);return Response.json({reviews:[{ownerId,username:'fixture-owner',reviewNeeded:true,safetyReviewRequired:true,hasPublished:false,canApprove:false,canDeny:true,ignored:'not exposed'}],nextCursor:null,approvalEnabled:ageGate});}
+       if(name==='dwya_classify_age'){ageStates.set(args.p_owner,{ageBand:args.p_age_band,declarationVersion:args.p_policy_version,reviewNeeded:true,publicationAllowed:false});return Response.json(true);}
+       if(name==='dwya_create_signup_intent'){assert.ok(['age16','age17','adult'].includes(args.p_age_band));assert.equal(args.p_policy_version,'dwya-16plus-v1');return Response.json(true);}
       if(name==='dwya_audit_event')return Response.json(args.p_event!==auditDeniedEvent);
       if(name==='dwya_admin_factor_valid')return Response.json(!denyAdminFactor&&args.p_owner===siteAdminId&&args.p_native_sid===adminProviderSid&&args.p_factor_id===nativeFactor);
       if(name==='dwya_pending_signup')return Response.json(null);
@@ -279,7 +285,7 @@ test('cloud logout revokes only the current session and removes cookies before r
 
 test('registration checks the name and returns acceptance without issuing session cookies',async()=>{
   const response=await realFetch(url+'/api/auth/register',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
-    body:JSON.stringify({username:'NEWUSER',email:'newuser@example.test',password:'test password 1234'})});
+    body:JSON.stringify({username:'NEWUSER',email:'newuser@example.test',password:'test password 1234',ageBand:'adult'})});
   assert.equal(response.status,202);
   assert.deepEqual(await response.json(),{ok:true});
   assert.equal(response.headers.getSetCookie().length,0);
@@ -289,7 +295,7 @@ test('registration checks the name and returns acceptance without issuing sessio
 
 const registerName = (username, password = 'aB3!eF7? secure phrase') => realFetch(url+'/api/auth/register',{
   method:'POST', headers:{Origin:origin,'Content-Type':'application/json'},
-  body:JSON.stringify({username,email:'newuser@example.test',password}),
+  body:JSON.stringify({username,email:'newuser@example.test',password,ageBand:'adult'}),
 });
 
 test('registration validates the new bounds before contacting the provider',async()=>{
@@ -674,8 +680,8 @@ test('direct cloud ingress budget preserves the exact shared per-IP limit and pr
   try{
    const before=calls;
    for(let index=0;index<REQUEST_RATE_POLICY.api.clientLimit;index++){
-    const response=await realFetch(base+'/api/auth/options',{headers:{'X-Forwarded-For':'192.0.2.'+(index%254+1)}});
-    assert.equal(response.status,200,'quota must not count each request twice');await response.text();
+    const response=await realFetch(base+'/api/fixture-noop',{headers:{'X-Forwarded-For':'192.0.2.'+(index%254+1)}});
+    assert.equal(response.status,404,'quota must not count each request twice');await response.text();
    }
    const rejected=await realFetch(base+'/api/login',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','X-Forwarded-For':'192.0.2.250'},body:'{malformed'});
    assert.equal(rejected.status,429);
@@ -686,4 +692,80 @@ test('direct cloud ingress budget preserves the exact shared per-IP limit and pr
   }finally{
    listener.close();await once(listener,'close');
   }
+});
+
+test('signup rejects missing and under16 ages before lookup, intent creation or email transmission',async()=>{
+ const body={username:'agefixture',email:'newuser@example.test',password:'test password 1234'};
+ const send=body=>realFetch(url+'/api/auth/register',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const before=calls,signups=signupRequests;
+ for(const [input,status,code] of [[body,400,'AGE_BAND_REQUIRED'],[{...body,ageBand:'under16'},403,'AGE_NOT_ELIGIBLE'],[{...body,ageBand:'18+'},400,'AGE_BAND_REQUIRED']]){
+  const response=await send(input);assert.equal(response.status,status);assert.equal((await response.json()).code,code);
+ }
+ assert.equal(calls,before);assert.equal(signupRequests,signups);
+ ageGate=false;
+ try{
+  const response=await send({...body,ageBand:'adult'});assert.equal(response.status,503);assert.equal((await response.json()).code,'AGE_POLICY_UNAVAILABLE');
+  assert.equal(signupRequests,signups);
+  const options=await realFetch(url+'/api/auth/options');assert.deepEqual(await options.json(),{registration:false});
+ }finally{ageGate=true;}
+});
+
+test('existing unknown account may declare once but cannot publish or silently become adult',async()=>{
+ const member=await fixtureBrowserSession(mockUser,'aal1');
+ const headers={...member,Origin:origin,'Content-Type':'application/json'};
+ const endpoint='/api/auth/age';
+ ageStates.set(ownerId,{ageBand:'unknown',declarationVersion:null,reviewNeeded:true,publicationAllowed:false});
+ try{
+  const get=await realFetch(url+endpoint,{headers});assert.deepEqual(await get.json(),{ageBand:'unknown',declarationVersion:null,publicationAllowed:false,reviewNeeded:true,safetyReviewRequired:false,declarationEnabled:true});
+  const post=body=>realFetch(url+endpoint,{method:'POST',headers,body:JSON.stringify(body)});
+  const missing=await post({ageBand:'unknown'});assert.equal(missing.status,400);
+  const declared=await post({ageBand:'age16'});assert.equal(declared.status,200);assert.equal((await declared.json()).publicationAllowed,false);
+  const upgrade=await post({ageBand:'adult'});assert.equal(upgrade.status,409);assert.equal(ageStates.get(ownerId).ageBand,'age16');
+  const publish=await realFetch(url+'/api/profile-settings/publish',{method:'POST',headers,body:JSON.stringify({revision:randomUUID()})});assert.equal(publish.status,403);assert.equal((await publish.json()).code,'AGE_PUBLICATION_RESTRICTED');
+  assert.equal((await profileSettings(member.Cookie)).status,200);
+  assert.equal((await realFetch(url+'/api/me',{headers})).status,200);
+ }finally{ageStates.delete(ownerId);}
+});
+
+test('authenticated unknown under16 only flags safety review even when gate closed, never unlocks adult publication',async()=>{
+ const session=await fixtureBrowserSession(mockUser,'aal1');
+ const headers={...session,Origin:origin,'Content-Type':'application/json'};
+ const post=ageBand=>realFetch(url+'/api/auth/age',{method:'POST',headers,body:JSON.stringify({ageBand})});
+ ageStates.set(ownerId,{ageBand:'unknown',declarationVersion:null,reviewNeeded:true,publicationAllowed:false});
+ ageGate=false;
+ try{
+  const first=await post('under16');assert.equal(first.status,403);assert.equal((await first.json()).code,'AGE_SAFETY_REVIEW_REQUIRED');
+  const state=ageStates.get(ownerId);assert.equal(state.ageBand,'unknown');assert.equal(state.safetyReviewRequired,true);assert.equal(state.declarationVersion,null);
+  const later=await post('adult');assert.equal(later.status,409);assert.equal((await later.json()).code,'AGE_SAFETY_REVIEW_REQUIRED');
+  assert.equal((await realFetch(url+'/api/profile-settings',{headers})).status,200);
+  const common=await realFetch(url+'/api/admin/age-reviews',{headers});assert.equal(common.status,403);
+  const low=await fixtureBrowserSession(mockSiteAdmin,'aal1');
+  const denied=await realFetch(url+'/api/admin/age-reviews',{headers:low});assert.equal(denied.status,403);
+  const high=await fixtureBrowserSession(mockSiteAdmin);
+  const review=await realFetch(url+'/api/admin/age-reviews?limit=20',{headers:high});assert.equal(review.status,200);
+  const data=await review.json();assert.deepEqual(Object.keys(data.reviews[0]).sort(),['canApprove','canDeny','hasPublished','ownerId','reviewNeeded','safetyReviewRequired','username']);assert.equal(data.reviews[0].safetyReviewRequired,true);
+  assert.equal((await realFetch(url+'/api/admin/age-reviews?limit=51',{headers:high})).status,400);
+ }finally{ageStates.delete(ownerId);ageGate=true;}
+});
+
+test('age review decision needs fresh password, AAL2, CSRF, bounded rationale and explicit approval gate',async()=>{
+ const target='/api/admin/age-reviews/'+ownerId+'/decision';
+ const body={action:'approve',reasonCode:'low_risk_self_declaration_accepted',password:'fixture password'};
+ const post=(session,data=body)=>realFetch(url+target,{method:'POST',headers:{...session,Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(data)});
+ const member=await fixtureBrowserSession(mockUser,'aal1');assert.equal((await post(member)).status,403);
+ const low=await fixtureBrowserSession(mockSiteAdmin,'aal1');assert.equal((await post(low)).status,403);
+ const high=await fixtureBrowserSession(mockSiteAdmin);assert.equal((await post({Cookie:high.Cookie})).status,403);
+ assert.equal((await post(high,{...body,reasonCode:'other'})).status,400);
+ assert.equal((await post(high,{...body,password:''})).status,400);
+ const prior=providerResponse;reviewActions.length=0;
+ try{
+  providerResponse=()=>Response.json({code:'invalid_credentials',message:'synthetic'},{status:400});
+  assert.equal((await post(high)).status,401);assert.equal(reviewActions.length,0);
+  providerResponse=prior;
+  ageGate=false;assert.equal((await post(high)).status,409);assert.equal(reviewActions.length,0);
+  const deny={action:'deny',reasonCode:'legal_review_required',password:'fixture password'};
+  assert.equal((await post(high,deny)).status,200);assert.equal((await post(high,deny)).status,409);
+  ageGate=true;assert.equal((await post(high)).status,200);
+  assert.ok(reviewActions.every(args=>!('password'in args)&&args.p_owner===ownerId));
+ }finally{providerResponse=prior;ageGate=true;reviewActions.length=0;}
 });

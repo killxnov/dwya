@@ -4,6 +4,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { privateDocument } from './server/page-shell.js';
 import { assertJsonLdHash } from './scripts/assert-json-ld-hash.mjs';
+import { loadLegalRelease } from './scripts/legal-release-core.mjs';
 
 function privateShell() {
   let outDir;
@@ -20,4 +21,8 @@ function privateShell() {
     },
   };
 }
-export default defineConfig({ plugins: [react(), privateShell()], build: { sourcemap: false } });
+export default defineConfig(async ({command}) => ({
+  plugins: [react(), privateShell()],
+  define: {__DWYA_LEGAL_PUBLIC__: JSON.stringify(command === 'build' ? await loadLegalRelease() : null)},
+  build: { sourcemap: false },
+}));

@@ -62,7 +62,23 @@ try{
  await assumeRole(active);const oldBackup=await active.dumpDataDir('gzip');const oldHash=digest(Buffer.from(await oldBackup.arrayBuffer()));pass('pre-migration physical PGlite fixture snapshot and SHA256 created');
  for(const m of newFiles)await active.exec(m.sql);
  await assumeRole(active,'anon');await assert.rejects(active.query("select published from public.profiles where username='alice'"),{code:'42501'});await assumeRole(active,'authenticated',owner);await assert.rejects(active.query('select * from public.profile_drafts'),{code:'42501'});await assert.rejects(active.query('select public.publish_profile()'),{code:'42501'});pass('legacy app direct reads/publish fail closed against hardened schema; binary-only old-app rollback incompatible');
- await assumeRole(active,'service_role');assert.equal((await val(active,"select public.dwya_get_public_profile('alice')")).published.name,'Before upgrade');const rev=await val(active,'select public.dwya_save_draft($1,$2::jsonb)',[owner,JSON.stringify(draft('alice','After upgrade'))]);assert.match(rev,/^[0-9a-f-]{36}$/);assert.ok(await val(active,'select public.dwya_publish_profile($1,$2)',[owner,rev]));assert.equal((await val(active,"select public.dwya_get_public_profile('alice')")).published.name,'After upgrade');pass('new service-only app schema retained original profile and published post-upgrade fixture');
+ await assumeRole(active,'service_role');assert.equal((await val(active,"select public.dwya_get_public_profile('alice')")).published.name,'Before upgrade');
+ if(newFiles.some(m=>m.name.endsWith('age_policy_v1.sql'))){
+  assert.equal(await val(active,'select public.dwya_age_admission_enabled()'),false);
+  assert.equal((await val(active,'select public.dwya_get_age_status($1)',[owner])).ageBand,'unknown');
+  const oldRevision=(await val(active,'select public.dwya_get_draft($1)',[owner])).draft_revision;
+  assert.equal(await val(active,'select public.dwya_publish_profile($1,$2)',[owner,oldRevision]),null);
+  await assumeRole(active);await active.exec('update dwya_identity.age_policy set release_enabled=true where singleton');
+  if(newFiles.some(m=>m.name.endsWith('age_review_decisions_v1.sql')))
+   await active.exec("update dwya_identity.age_policy set adult_self_declaration_accepted=true,adult_policy_basis='low_risk_self_declaration_accepted',adult_criteria_reviewed_at=clock_timestamp() where singleton");
+  await assumeRole(active,'service_role');assert.equal(await val(active,"select public.dwya_classify_age($1,'adult','dwya-16plus-v1')",[owner]),true);
+  assert.equal((await val(active,'select public.dwya_get_age_status($1)',[owner])).publicationAllowed,false);
+  // Explicit synthetic fixture review only. The production gate remains closed.
+  await assumeRole(active);await active.query('update dwya_identity.accounts set age_review_needed=false where owner_id=$1',[owner]);await assumeRole(active,'service_role');
+  assert.equal((await val(active,'select public.dwya_get_age_status($1)',[owner])).publicationAllowed,true);
+  pass('age migration preserves legacy snapshot, blocks new publish until explicit synthetic release/review');
+ }
+ const rev=await val(active,'select public.dwya_save_draft($1,$2::jsonb)',[owner,JSON.stringify(draft('alice','After upgrade'))]);assert.match(rev,/^[0-9a-f-]{36}$/);assert.ok(await val(active,'select public.dwya_publish_profile($1,$2)',[owner,rev]));assert.equal((await val(active,"select public.dwya_get_public_profile('alice')")).published.name,'After upgrade');pass('new service-only app schema retained original profile and published post-upgrade fixture');
  await assumeRole(active);const newBackup=await active.dumpDataDir('gzip');const newHash=digest(Buffer.from(await newBackup.arrayBuffer()));assert.notEqual(newHash,oldHash);
  rollback=new PGlite({loadDataDir:oldBackup});await rollback.waitReady;await assumeRole(rollback,'authenticated',owner);assert.equal(await val(rollback,'select count(*)::int from public.profile_drafts'),1);await assumeRole(rollback,'anon');assert.equal((await val(rollback,"select published from public.profiles where username='alice'")).name,'Before upgrade');assert.equal(digest(Buffer.from(await oldBackup.arrayBuffer())),oldHash);pass('restore pre-migration snapshot to separate PGlite; original app contract works, post-upgrade write excluded (RPO loss proven)');
  await assumeRole(rollback);for(const m of newFiles)await rollback.exec(m.sql);await assumeRole(rollback,'service_role');assert.equal((await val(rollback,"select public.dwya_get_public_profile('alice')")).published.name,'Before upgrade');await assumeRole(rollback,'anon');await assert.rejects(rollback.query('select * from public.profiles'),{code:'42501'});pass('restored copy can migrate forward, preserves baseline profile and hardened restrictions');

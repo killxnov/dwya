@@ -236,7 +236,7 @@ test('failed login attempts are rate limited',async()=>{
   assert.equal(robots.status,200);assert.match(robots.headers.get('content-type'),/text\/plain/);
   const rules=await robots.text();assert.match(rules,/User-agent: \*/);assert.match(rules,/Allow: \/api\/profiles\//);assert.match(rules,/Disallow: \/api\//);assert.match(rules,/Sitemap: https:\/\/www\.dwya\.lat\/sitemap\.xml/);
   const sitemap=await request('/sitemap.xml');assert.equal(sitemap.status,200);assert.match(sitemap.headers.get('content-type'),/xml/);
-  const xml=await sitemap.text();assert.deepEqual([...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map(m=>m[1]),['https://www.dwya.lat/','https://www.dwya.lat/dan']);
+  const xml=await sitemap.text();assert.deepEqual([...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map(m=>m[1]),['https://www.dwya.lat/']);
   const api=await request('/api/profile');assert.match(api.headers.get('x-robots-tag'),/noindex/);
   const login=await request('/login');assert.match(login.headers.get('x-robots-tag'),/noindex/);
  });

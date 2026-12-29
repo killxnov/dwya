@@ -15,8 +15,8 @@ const mailOrigin=testUrl('DWYA_TEST_MAIL_URL',55564);
 const appOrigin='http://127.0.0.1:55569';
 const pk=process.env.DWYA_TEST_PUBLISHABLE_KEY, sk=process.env.DWYA_TEST_SECRET_KEY;
 assert.ok(pk&&sk&&pk!==sk,'Synthetic disposable stack keys required');
-for(const key of ['VERCEL','VERCEL_ENV','SUPABASE_URL','SUPABASE_SECRET_KEY','SUPABASE_PUBLISHABLE_KEY','SESSION_COOKIE_KEY','SITE_ADMIN_IDS','SITE_ADMIN_TOTP_FACTORS','SITE_ADMIN_MFA_BOOTSTRAP','APP_ORIGIN','ENABLE_PUBLIC_SIGNUP','ENABLE_PWNED_PASSWORDS_CHECK','RESEND_API_KEY','DATABASE_URL']) delete process.env[key];
-Object.assign(process.env,{NODE_ENV:'test',APP_ORIGIN:appOrigin,SUPABASE_URL:dbOrigin,SUPABASE_PUBLISHABLE_KEY:pk,SUPABASE_SECRET_KEY:sk,SESSION_COOKIE_KEY:randomBytes(32).toString('base64url'),ENABLE_PUBLIC_SIGNUP:'true',SITE_ADMIN_IDS:''});
+for(const key of ['VERCEL','VERCEL_ENV','SUPABASE_URL','SUPABASE_SECRET_KEY','SUPABASE_PUBLISHABLE_KEY','SESSION_COOKIE_KEY','SITE_ADMIN_IDS','SITE_ADMIN_TOTP_FACTORS','SITE_ADMIN_MFA_BOOTSTRAP','APP_ORIGIN','ENABLE_PUBLIC_SIGNUP','ENABLE_AGE_ADMISSION','ENABLE_PWNED_PASSWORDS_CHECK','RESEND_API_KEY','DATABASE_URL']) delete process.env[key];
+Object.assign(process.env,{NODE_ENV:'test',APP_ORIGIN:appOrigin,SUPABASE_URL:dbOrigin,SUPABASE_PUBLISHABLE_KEY:pk,SUPABASE_SECRET_KEY:sk,SESSION_COOKIE_KEY:randomBytes(32).toString('base64url'),ENABLE_PUBLIC_SIGNUP:'true',ENABLE_AGE_ADMISSION:'true',SITE_ADMIN_IDS:''});
 const realFetch=globalThis.fetch;
 globalThis.fetch=(input,init)=>{
  const target=new URL(typeof input==='string'||input instanceof URL?input:input.url);
@@ -31,10 +31,11 @@ const jars=new Map();
 const checks=[];
 function pass(name){checks.push(name);console.log('PASS '+name)}
 async function openServer(version) {
- const {default:app}=await import('../server/cloud.js?localSmoke='+version);
+ const {default:app,loadPublicProfile}=await import('../server/cloud.js?localSmoke='+version);
+ const {createSitemapHandler}=await import('../server/sitemap.js');const sitemap=createSitemapHandler(loadPublicProfile,{username:process.env.DEFAULT_PROFILE_USERNAME||'fixture'});
  const {createServer}=await import('node:http');
  const {default:adapter}=await import('../api/index.js');
- server=createServer((req,res)=>req.url.startsWith('/adapter?')?adapter(req,res):app(req,res)).listen(55569,'127.0.0.1');await once(server,'listening');
+ server=createServer((req,res)=>req.url.startsWith('/adapter?')?adapter(req,res):req.url==='/sitemap.xml'?sitemap(req,res):app(req,res)).listen(55569,'127.0.0.1');await once(server,'listening');
 }
 async function closeServer(){
  if(server?.listening){const done=once(server,'close');server.close();server.closeAllConnections?.();await done}
@@ -70,7 +71,7 @@ async function otp(email,after=new Set()) {
 }
 const fixture=()=>{
  const rand=randomBytes(4).toString('hex');
- return {username:'qa'+rand,email:'qa'+rand+'@example.test',password:'Synthetic-'+randomBytes(15).toString('hex')};
+ return {username:'qa'+rand,email:'qa'+rand+'@example.test',password:'Synthetic-'+randomBytes(15).toString('hex'),ageBand:'adult'};
 };
 async function register(name,account){
  await ok(name,'/api/auth/register',{method:'POST',body:account},202);
@@ -88,15 +89,40 @@ function totp(secret){
  const counter=Buffer.alloc(8);counter.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));
  const h=createHmac('sha1',Buffer.from(bytes)).update(counter).digest();return String((h.readUInt32BE(h[h.length-1]&15)&0x7fffffff)%1e6).padStart(6,'0');
 }
+let ageGateOpened=false,teen17Owner=null;
+const {execFileSync:fixtureExec}=await import('node:child_process');
+function fixtureAgeSql(sql){
+ assert.equal(process.env.DWYA_TEST_DOCKER_SESSION_CHECK,'true','Age policy tests require the exact disposable Docker stack');
+ return fixtureExec('docker',['exec','supabase_db_dwya-security-local','psql','-U','postgres','-v','ON_ERROR_STOP=1','-tAc',sql],{encoding:'utf8',windowsHide:true}).trim();
+}
 try{
  await openServer('base');
- const a=fixture(),b=fixture(),unauthorized=fixture();
+ const rejectedFixture=fixture();
+ assert.equal((await ok('agegate','/api/auth/options')).registration,false,'DB age gate defaults closed');
+ const beforeAge=fixtureAgeSql('select count(*) from auth.users');
+ for(const payload of [{...rejectedFixture,ageBand:'under16'},{username:rejectedFixture.username,email:rejectedFixture.email,password:rejectedFixture.password}]){
+  const refusal=await req('agegate','/api/auth/register',{method:'POST',body:payload});assert.ok([400,403].includes(refusal.status));
+ }
+ assert.equal(fixtureAgeSql('select count(*) from auth.users'),beforeAge);
+ assert.equal((await req('agegate','/api/auth/register',{method:'POST',body:rejectedFixture})).status,503);
+ assert.equal(fixtureAgeSql('select count(*) from auth.users'),beforeAge);
+ pass('age admission default closed; missing/under16 never creates Auth user');
+ assert.equal(fixtureAgeSql("select release_enabled,adult_self_declaration_accepted from dwya_identity.age_policy where singleton"),'f|f');
+ fixtureAgeSql("update dwya_identity.age_policy set release_enabled=true,adult_self_declaration_accepted=true,adult_criteria_reviewed_at=clock_timestamp(),adult_policy_basis='low_risk_self_declaration_accepted' where singleton");ageGateOpened=true;
+ assert.equal((await ok('agegate','/api/auth/options')).registration,true);
+ const a=fixture(),b={...fixture(),ageBand:'age16'},unauthorized=fixture();
  a.password='Qa'+randomBytes(30).toString('hex')+'éΩ';b.password='Qa'+randomBytes(31).toString('hex');
  assert.equal(a.password.length,64);assert.equal(b.password.length,64);
  const deniedSignup=await client().auth.signUp({email:unauthorized.email,password:unauthorized.password});
  assert.ok(deniedSignup.error,'Before User Created hook must reject native signup without intent');
  pass('native direct signup blocked by active hook');
  const aOtp=await register('a',a);const bOtp=await register('b',b);pass('signup, Mailpit OTP, verification and login for two synthetic accounts');
+ const teenStatus=await ok('b','/api/auth/age');assert.equal(teenStatus.ageBand,'age16');assert.equal(teenStatus.publicationAllowed,false);assert.equal(teenStatus.reviewNeeded,true);
+ const teenCsrf=await getCsrf('b');
+ const teenDenied=await req('b','/api/profile-settings/publish',{method:'POST',csrf:teenCsrf,body:{revision:randomUUID()}});assert.equal(teenDenied.status,403);assert.equal(teenDenied.data.code,'AGE_PUBLICATION_RESTRICTED');
+ const teenUpgrade=await req('b','/api/auth/age',{method:'POST',csrf:teenCsrf,body:{ageBand:'adult'}});assert.equal(teenUpgrade.status,409);
+ assert.equal((await ok('b','/api/profile-settings')).profile.username,b.username);
+ pass('synthetic teen stays private and cannot self-promote by a second declaration');
  const wrongA=await client().auth.signInWithPassword({email:a.email,password:a.password.slice(0,-1)+'β'});
  const wrongB=await client().auth.signInWithPassword({email:b.email,password:b.password.slice(0,-1)+(b.password.endsWith('0')?'1':'0')});
  assert.ok(wrongA.error&&wrongB.error,'Changing final codepoint of either 64-character password must fail');
@@ -227,8 +253,8 @@ try{
   const runSql=sql=>{try{return execFileSync('docker',['exec','supabase_db_dwya-security-local','psql','-U','postgres','-v','ON_ERROR_STOP=1','-tAc',sql],{encoding:'utf8',windowsHide:true,stdio:['ignore','pipe','pipe']});}catch{throw new Error('Disposable SQL fixture failed');}};
   const svc=createClient(dbOrigin,sk,{auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}});
   const ensureRpc=async(name,args)=>{const result=await svc.rpc(name,args);assert.equal(result.error,null);return result.data;};
-  const reserve=async f=>{const proof=randomBytes(32).toString('hex');assert.equal(await ensureRpc('dwya_create_signup_intent',{p_email:f.email,p_username:f.username,p_proof:proof}),true);return proof;};
-  const orphan=fixture(),orphanProof=await reserve(orphan),orphanAuth=client();
+  const reserve=async f=>{const proof=randomBytes(32).toString('hex');assert.equal(await ensureRpc('dwya_create_signup_intent',{p_email:f.email,p_username:f.username,p_proof:proof,p_age_band:f.ageBand,p_policy_version:'dwya-16plus-v1'}),true);return proof;};
+  const orphan={...fixture(),ageBand:'age17'},orphanProof=await reserve(orphan),orphanAuth=client();
   const signup=await orphanAuth.auth.signUp({email:orphan.email,password:orphan.password,options:{data:{dwya_signup_proof:orphanProof}}});
   assert.ok(!signup.error&&signup.data.user&&!signup.data.session);const orphanId=signup.data.user.id;assert.match(orphanId,/^[0-9a-f-]{36}$/i);
   const orphanOtp=await otp(orphan.email);const verified=await orphanAuth.auth.verifyOtp({email:orphan.email,token:orphanOtp.code,type:'email'});assert.equal(verified.error,null);
@@ -251,10 +277,24 @@ try{
   assert.equal(await ensureRpc('dwya_release_missing_signup',{p_owner:missingId}),true);assert.equal(await ensureRpc('dwya_username_available',{p_username:missing.username}),true);
   await ok('orphan','/api/login',{method:'POST',body:{identifier:orphan.username,password:orphan.password}});
   assert.equal((await ok('orphan','/api/profile-settings')).profile.username,orphan.username);
+  const orphanAge=await ok('orphan','/api/auth/age');assert.equal(orphanAge.ageBand,'age17');assert.equal(orphanAge.publicationAllowed,false);teen17Owner=orphanId;pass('age17 reconciled from trusted intent stays private');
   assert.equal(await ensureRpc('dwya_release_missing_signup',{p_owner:orphanId}),false);
   assert.equal(runSql(`select count(*) from auth.users where id in ('${orphanId}'::uuid,'${awaitingId}'::uuid)`).trim(),'2');
   pass('failed provisioning reconciles confirmed signup after expiry; release only missing-Auth intent; unconfirmed/provisioned untouched');
  }
+ const legacyOwner=bNativeLogin.data.user.id;assert.match(legacyOwner,/^[0-9a-f-]{36}$/i);
+ fixtureAgeSql("update dwya_identity.age_policy set release_enabled=false,adult_self_declaration_accepted=false,adult_criteria_reviewed_at=NULL,adult_policy_basis=NULL where singleton");
+ fixtureAgeSql("update dwya_identity.accounts set age_band='unknown',age_method=null,age_policy_version=null,age_declared_at=null,age_review_needed=true where owner_id='"+legacyOwner+"'::uuid");
+ await ok('b','/api/login',{method:'POST',body:{identifier:b.username,password:freshPassword}});
+ const legacyCsrf=await getCsrf('b');
+ const flagged=await req('b','/api/auth/age',{method:'POST',csrf:legacyCsrf,body:{ageBand:'under16'}});
+ assert.equal(flagged.status,403);assert.equal(flagged.data.code,'AGE_SAFETY_REVIEW_REQUIRED');
+ const legacyStatus=await ok('b','/api/auth/age');assert.equal(legacyStatus.ageBand,'unknown');assert.equal(legacyStatus.safetyReviewRequired,true);assert.equal(legacyStatus.publicationAllowed,false);
+ const blockedAdult=await req('b','/api/auth/age',{method:'POST',csrf:legacyCsrf,body:{ageBand:'adult'}});assert.equal(blockedAdult.status,409);
+ await ok('b','/api/profile-settings');await ok('b','/api/profile-settings/export',{method:'POST',csrf:legacyCsrf,body:{password:freshPassword}});
+ fixtureAgeSql("update dwya_identity.age_policy set release_enabled=true,adult_self_declaration_accepted=true,adult_criteria_reviewed_at=clock_timestamp(),adult_policy_basis='low_risk_self_declaration_accepted' where singleton");
+ pass('legacy safety review records no age and preserves private access/export while declaration gate closed');
+ process.env.DEFAULT_PROFILE_USERNAME=a.username;
  const adminOwner=n.data.user.id,mfaBase='/api/admin/mfa';
  await closeServer();process.env.SITE_ADMIN_IDS=adminOwner;await openServer('admin-locked');
  const denied=await req('a','/api/admin/overview');assert.equal(denied.status,403);pass('AAL1 admin protected');
@@ -301,6 +341,49 @@ try{
  pass('pinned policy exposes only approved verified factors and denies unknown challenge and enrollment');
  await stepUp(approvedA);await ok('a','/api/admin/overview');pass('TOTP real provider and pinned factor elevate only verified admin');
  assert.equal((await ok('a','/api/profile-settings')).profile.username,a.username);pass('real approved primary TOTP grants private profile access');
+ const queue=await ok('a','/api/admin/age-reviews?limit=20');
+ assert.equal(queue.approvalEnabled,true);assert.ok(queue.reviews.some(row=>row.ownerId===legacyOwner&&row.safetyReviewRequired===true&&row.canApprove===false));
+ assert.ok(queue.reviews.every(row=>Object.keys(row).every(k=>['ownerId','username','reviewNeeded','safetyReviewRequired','hasPublished','canApprove','canDeny'].includes(k))));
+ assert.equal((await req('b','/api/admin/age-reviews')).status,403);
+ pass('AAL2 age review queue returns private minimal metadata only');
+ const moderationCsrf=await getCsrf('a');
+ const modUpload=await ok('a','/api/profile-settings/upload?kind=avatar',{method:'POST',body:form,csrf:moderationCsrf});
+ const modDraft=await ok('a','/api/profile-settings');const modSaved=await ok('a','/api/profile-settings',{method:'PUT',body:{...modDraft.profile,avatar:modUpload.url},csrf:moderationCsrf});
+ await ok('a','/api/profile-settings/publish',{method:'POST',body:{revision:modSaved.revision},csrf:moderationCsrf});
+ const publicAsset=modUpload.url.replace('/api/profile-settings/media/','/api/media/');
+ const mediaStatus=async()=>{const response=await fetch(appOrigin+publicAsset);await response.arrayBuffer();return response.status;};
+ // Synthetic HTTP only: DWYA_DISPOSABLE_STACK and exact allowed origins guard literal 127.0.0.1 fixture requests, never production.
+ const sitemapHas=async()=>{const response=await fetch(appOrigin+'/sitemap.xml');assert.equal(response.status,200);return (await response.text()).includes('/'+a.username+'</loc>');}; // nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request
+ assert.equal(await mediaStatus(),200);assert.equal(await sitemapHas(),true);
+ const ageDecision=async(target,action,reasonCode)=>req('a','/api/admin/age-reviews/'+target+'/decision',{method:'POST',csrf:moderationCsrf,body:{action,reasonCode,password:a.password}});
+ const approvedReason='low_risk_self_declaration_accepted',deniedReason='legal_review_required';
+ assert.equal((await ageDecision(legacyOwner,'approve',approvedReason)).status,409);
+ assert.ok(teen17Owner);assert.equal((await ageDecision(teen17Owner,'approve',approvedReason)).status,409);
+ assert.equal((await ageDecision(adminOwner,'deny',deniedReason)).status,200);
+ assert.equal((await ageDecision(adminOwner,'deny',deniedReason)).status,409);
+ assert.ok((await ok('a','/api/admin/age-reviews')).reviews.some(row=>row.ownerId===adminOwner&&row.canApprove===true));
+ assert.equal((await req('a','/api/profile-settings/publish',{method:'POST',csrf:moderationCsrf,body:{revision:modSaved.revision}})).status,403);
+ assert.equal(await mediaStatus(),200);assert.equal(await sitemapHas(),true);
+ pass('operator cannot approve teen or safety queue; adult denial blocks new publish without deleting snapshot and duplicate denied');
+ const report=await ok('notice','/api/reports',{method:'POST',body:{username:a.username,kind:'signal',category:'privacy',description:'Synthetic notice'}},202);assert.deepEqual(report,{ok:true});
+ const formal=await ok('notice','/api/reports',{method:'POST',body:{username:a.username,kind:'formal',category:'child_safety',description:'Synthetic notice',reporterName:'Fixture Reporter',reporterEmail:'reporter@example.test'}},202);assert.deepEqual(formal,{ok:true});
+ const reportList=await ok('a','/api/admin/reports?limit=20');assert.ok(reportList.reports.every(row=>!('reporterEmail'in row)&&!('description'in row)));
+ const formalRow=reportList.reports.find(row=>row.kind==='formal'&&row.category==='child_safety');assert.ok(formalRow?.id);
+ const reportUrl='/api/admin/reports/'+formalRow.id;
+ const detail=await ok('a',reportUrl+'/detail',{method:'POST',csrf:moderationCsrf,body:{password:a.password}});assert.equal(detail.reporterEmail,'reporter@example.test');
+ await ok('a',reportUrl+'/decision',{method:'POST',csrf:moderationCsrf,body:{action:'restrict',reason:'Fixture policy decision',password:a.password}});
+ assert.equal((await req('anonymous','/api/profiles/'+a.username)).status,404);assert.equal(await mediaStatus(),404);assert.equal(await sitemapHas(),false);
+ assert.equal((await ageDecision(adminOwner,'approve',approvedReason)).status,409,'age review cannot override moderation restriction');
+ assert.ok((await ok('a','/api/admin/age-reviews')).reviews.some(row=>row.ownerId===adminOwner&&row.canApprove===false));
+ const notices=await ok('a','/api/profile-settings/moderation');assert.ok(notices.notices.some(row=>row.id===formalRow.id));assert.ok(notices.notices.every(row=>!('reporterEmail'in row)));
+ await ok('a','/api/profile-settings/moderation/'+formalRow.id+'/appeal',{method:'POST',csrf:moderationCsrf,body:{reason:'Fixture appeal'}});
+ await ok('a',reportUrl+'/appeal-decision',{method:'POST',csrf:moderationCsrf,body:{action:'restore',reason:'Fixture appeal result',password:a.password}});
+ await ok('anonymous','/api/profiles/'+a.username);assert.equal(await mediaStatus(),200);assert.equal(await sitemapHas(),true);
+ assert.equal((await ageDecision(adminOwner,'approve',approvedReason)).status,200);
+ assert.equal((await ok('a','/api/auth/age')).publicationAllowed,true);
+ assert.equal(fixtureAgeSql('select count(*) from dwya_identity.age_review_decisions'),'2');
+ pass('adult approval after cleared moderation is explicit, audit records only successful decisions');
+ pass('real moderation report, reauth, restrict, appeal, restore and public profile/media/sitemap privacy');
  const {createSessionCodec}=await import('../server/session-envelope.js');const {decodeJwt}=await import('jose');
  const adminSealed=await createSessionCodec(process.env.SESSION_COOKIE_KEY).open(['access','refresh'].map(k=>jar('a').get('dwya-v3-'+k)));
  assert.ok(adminSealed&&adminSealed.assurance==='aal2'&&adminSealed.factor===approvedA.id);
@@ -322,4 +405,4 @@ try{
  assert.equal((await ok('a','/api/profile-settings')).profile.username,a.username);
  pass('independent approved backup TOTP works after fresh login and revocation');
  console.log('Local disposable smoke completed: '+checks.length+' checks (synthetic accounts only).');
-}finally{await closeServer()}
+}finally{try{if(ageGateOpened)fixtureAgeSql('update dwya_identity.age_policy set release_enabled=false,adult_self_declaration_accepted=false,adult_criteria_reviewed_at=NULL,adult_policy_basis=NULL where singleton');}finally{await closeServer()}}

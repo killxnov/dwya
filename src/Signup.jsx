@@ -3,9 +3,12 @@ import { AuthActionError, AuthLoading, AuthPending, AuthFieldWarning, AuthPasswo
 import { api, apiErrorMessage, requireOk } from './api';
 import useCooldown from './useCooldown.js';
 import { usernameError } from './username-rules';
+import AgeBand from './AgeBand';
 
 export default function Signup() {
   const [enabled, setEnabled] = useState(null);
+  const [ageBand,setAgeBand]=useState('');
+  const [ageConfirmed,setAgeConfirmed]=useState(false);
   const [optionsFailed, setOptionsFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const sending = useRef(false);
@@ -24,7 +27,7 @@ export default function Signup() {
 
   async function submit(event) {
     event.preventDefault();
-    if (sending.current || !enabled || cooldown.active()) return;
+    if (sending.current || !enabled || cooldown.active() || (!pendingEmail && (!ageConfirmed || !["age16","age17","adult"].includes(ageBand)))) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const username = String(data.get('username') || '').trim();
@@ -52,12 +55,14 @@ export default function Signup() {
         form.reset();
         location.replace('/login');
       } else {
-        requireOk(await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ email, username, password }) }));
+        requireOk(await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ email, username, password, ageBand }) }));
         form.reset();
         setPendingEmail(email);resendCooldown.start(60);
       }
     } catch (err) {
-      if (!pendingEmail && err.status === 409) {
+      if (!pendingEmail && err.code === 'AGE_NOT_ELIGIBLE') {
+        setAgeConfirmed(false);setAgeBand('under16');
+      } else if (!pendingEmail && err.status === 409) {
         report(form, { username: 'Esse nome de usuário já está em uso. Escolha outro.' });
       } else if (pendingEmail && err.status === 400) {
         report(form, { code: err.message });
@@ -95,7 +100,13 @@ export default function Signup() {
         setOptionsFailed(false); setEnabled(null); setAttempt(value => value + 1);
       }}>Tentar novamente</button>}
       <AuthPending message={busy ? pendingLabel : ''}/>
-      {enabled && (
+      {enabled && !pendingEmail && !ageConfirmed && <div className="auth-form">
+        <AgeBand value={ageBand} onChange={setAgeBand}/>
+        <p className="age-policy-copy">Consulte nossos <a href="/termos">Termos de uso</a> e a <a href="/privacidade">Política de Privacidade</a>.</p>
+        {ageBand==='under16' ? <p role="status" className="auth-feedback">O cadastro ainda não está disponível para esta faixa etária. Se precisar de ajuda, consulte o atendimento indicado na Política de Privacidade.</p> :
+          <button type="button" className="auth-submit" disabled={!ageBand} onClick={()=>setAgeConfirmed(true)}>Continuar</button>}
+      </div>}
+      {enabled && (pendingEmail || ageConfirmed) && (
         <form className="auth-form" noValidate onSubmit={submit} onInput={clear} aria-busy={busy}>
           {pendingEmail ? (
             <div className="auth-field">
@@ -121,6 +132,7 @@ export default function Signup() {
               <AuthPassword autoComplete="new-password" minLength={15} warning={warnings.password} disabled={busy} /><p className="auth-feedback">Use ao menos 15 caracteres e até 72 bytes UTF-8. Acentos e emojis ocupam mais bytes. Você pode usar um gerenciador de senhas.</p>
             </>
           )}
+          {!pendingEmail&&<p className="age-policy-copy">Faixa etária informada. <button type="button" className="text-button" disabled={busy} onClick={()=>{setAgeConfirmed(false);setError('');}}>Revisar</button></p>}
           <AuthActionError message={error}/>
           <AuthSubmit busy={busy} disabled={cooldown.seconds>0} pendingLabel={pendingLabel}>{pendingEmail ? 'Confirmar e-mail' : 'Criar conta'}</AuthSubmit>
           {cooldown.seconds>0&&<p className="auth-feedback">Aguarde {cooldown.seconds}s.</p>}

@@ -4,6 +4,8 @@ import { apiErrorMessage } from './api';
 import { usePrivateSession } from './usePrivateSession.js';
 import PrivateSessionNotice from './PrivateSessionNotice';
 import AdminMfa from './AdminMfa';
+import ModerationPanel from './ModerationPanel';
+import AgeReviewQueue from './AgeReviewQueue';
 import SettingsSection from './SettingsSection';
 import ProfileSidebar from './ProfileSidebar';
 import { readEditorTheme, storeEditorTheme } from './editor-theme.js';
@@ -49,6 +51,8 @@ export default function SiteAdmin(){
     <SettingsSection title="Visão geral" description="Configurações que se aplicam a todo o dwya.">
     <section className="editor-card"><h2>Cadastro público</h2><p>{overview.registrationEnabled?'Ativo':'Desativado'}</p></section>
     <section className="editor-card"><h2>Modo de operação</h2><p>{overview.projectMode==='cloud'?'Supabase':'Local'}</p></section>
+    <ModerationPanel session={session} onFailure={()=>{setOverview(null);setMfaRequired(true);}}/>
+    <AgeReviewQueue session={session} onFailure={()=>{setOverview(null);setMfaRequired(true);}}/>
     </SettingsSection>
     <p className="info-note"><ShieldCheck size={17}/>As configurações do perfil pessoal ficam em Meu perfil.</p>
    </main>

@@ -9,7 +9,10 @@ const ROUTES = new Set([
  '/api/admin/overview','/api/admin/mfa/status','/api/admin/mfa/enroll','/api/admin/mfa/challenge',
  '/api/admin/mfa/verify','/api/profile-settings','/api/profile-settings/account',
  '/api/profile-settings/publish','/api/profile-settings/upload','/api/profile-settings/media/:owner/:file',
- '/api/profile-settings/export'
+ '/api/profile-settings/export','/api/reports','/api/admin/reports',
+ '/api/auth/age','/api/admin/age-reviews','/api/admin/age-reviews/:ownerId/decision',
+ '/api/admin/reports/:id/detail','/api/admin/reports/:id/decision','/api/admin/reports/:id/appeal-decision',
+ '/api/profile-settings/moderation','/api/profile-settings/moderation/:id/appeal'
 ]);
 export function securityRequestLog({ write = event => console.info(JSON.stringify(event)), now = () => performance.now(), wallTime = () => Date.now(), id = randomUUID } = {}) {
  return (req, res, next) => {

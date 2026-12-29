@@ -8,7 +8,7 @@ const provider='https://auth-fixture.invalid';
 const password='Synthetic unique password phrase for route test';
 const hash=createHash('sha1').update(password,'utf8').digest('hex').toUpperCase();
 const realFetch=globalThis.fetch;
-const env={APP_ORIGIN:origin,NODE_ENV:'production',SUPABASE_URL:provider,SUPABASE_PUBLISHABLE_KEY:'synthetic-test-publishable',SUPABASE_SECRET_KEY:'synthetic-test-service',SESSION_COOKIE_KEY:Buffer.alloc(32,73).toString('base64url'),ENABLE_PUBLIC_SIGNUP:'true',ENABLE_PWNED_PASSWORDS_CHECK:'true'};
+const env={APP_ORIGIN:origin,NODE_ENV:'production',SUPABASE_URL:provider,SUPABASE_PUBLISHABLE_KEY:'synthetic-test-publishable',SUPABASE_SECRET_KEY:'synthetic-test-service',SESSION_COOKIE_KEY:Buffer.alloc(32,73).toString('base64url'),ENABLE_PUBLIC_SIGNUP:'true',ENABLE_AGE_ADMISSION:'true',ENABLE_PWNED_PASSWORDS_CHECK:'true'};
 const previous=Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]));
 let server,url,allowQuota=true,breachStatus=200,calls=[];
 before(async()=>{
@@ -21,7 +21,7 @@ before(async()=>{
    return new Response(hash.slice(5)+':3',{status:breachStatus,headers:{'Content-Type':'text/plain'}});
   }
   assert.equal(target.origin,provider,'no real external network');
-  const operation=target.pathname.split('/').at(-1);calls.push(operation);
+  const operation=target.pathname.split('/').at(-1);if(operation==='dwya_age_admission_enabled')return Response.json(true);calls.push(operation);
   if(operation==='dwya_consume_quota')return Response.json(allowQuota);
   if(operation==='dwya_audit_event')return Response.json(true);
   if(operation==='token')return Response.json({code:'invalid_credentials',message:'synthetic'},{status:400});
@@ -41,7 +41,7 @@ async function call(path,body){
 }
 test('opt-in BFF checks signup and reset after persistent quotas, before signup or OTP consumption',async()=>{
  for(const [path,body] of [
-  ['/api/auth/register',{username:'fixture',email:'fixture@example.test',password}],
+  ['/api/auth/register',{username:'fixture',email:'fixture@example.test',password,ageBand:'adult'}],
   ['/api/auth/recovery/reset',{email:'fixture@example.test',code:'012345',password}]
  ]){
   calls=[];allowQuota=true;breachStatus=200;
@@ -58,7 +58,7 @@ test('provider failure blocks new password without consuming OTP or signup',asyn
 });
 test('quota rejection does not call breach service; login never sends a prefix',async()=>{
  calls=[];allowQuota=false;
- const limited=await call('/api/auth/register',{username:'fixture',email:'fixture@example.test',password});
+ const limited=await call('/api/auth/register',{username:'fixture',email:'fixture@example.test',password,ageBand:'adult'});
  assert.equal(limited.status,429);assert(!calls.includes('hibp'));
  calls=[];allowQuota=true;
  const login=await call('/api/login',{email:'fixture@example.test',password});

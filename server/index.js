@@ -1,4 +1,5 @@
 import express from 'express';
+import { createSitemapHandler } from './sitemap.js';
 import helmet from 'helmet';
 import { helmetSecurityOptions, PERMISSIONS_POLICY } from './security-headers.js';
 import { rateLimit } from 'express-rate-limit';
@@ -126,6 +127,11 @@ function metadata(html, req) {
   return html;
 }
 
+// Match the crawler resource before static/Vite middleware.
+app.all('/sitemap.xml',createSitemapHandler(cloudModule?cloudModule.loadPublicProfile:async username=>{
+ const profile=readProfile().profile;
+ return profile?.username?.toLowerCase()===username?{published:profile}:null;
+},{isVercel:false}));
 let vite;
 if(production) {
  app.use(express.static(path.join(root,'dist'),{index:false,maxAge:'1h'}));

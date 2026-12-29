@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {enrollAdmin,guardedFetch,newClient} from '../scripts/admin-totp-enroll.mjs';
+import {enrollAdmin,guardedFetch,newClient,createMaskedInputParser,askSetupValue} from '../scripts/admin-totp-enroll.mjs';
 const OWNER='11111111-1111-1111-1111-111111111111';
 const A='22222222-2222-2222-2222-222222222222',B='33333333-3333-3333-3333-333333333333';
 const fixture=({wrongOwner=false,rejectVerify=false,initial=[]}={})=>{
@@ -54,4 +54,33 @@ test('unexpected factor, privileged key and non-Auth network targets fail closed
  assert.throws(()=>newClient('sb_secret_synthetic_test'),/PUBLISHABLE_KEY_REQUIRED/);
  assert.throws(()=>guardedFetch('https://example.test/auth/v1/token'),/TARGET_REJECTED/);
  assert.throws(()=>guardedFetch('https://mznuvsjpvhulomhzzeog.supabase.co/rest/v1/users'),/TARGET_REJECTED/);
+});
+
+test('masked parser supports chunked bracketed paste and CRLF without mutating text',()=>{
+ const p=createMaskedInputParser();
+ for(const chunk of ['\u001b[','200~',' '+OWNER.slice(0,12),OWNER.slice(12)+' ','\u001b[20','1~'])assert.equal(p.feed(chunk).kind,'pending');
+ assert.deepEqual(p.feed('\r\n'),{kind:'done',value:' '+OWNER+' ',skipFollowingLF:false});
+ const typed=createMaskedInputParser();
+ assert.equal(typed.feed('abc\bD').kind,'pending');
+ assert.deepEqual(typed.feed('\r'),{kind:'done',value:'abD',skipFollowingLF:true});
+});
+test('masked parser rejects multiline paste, arbitrary escape, control shortcuts and over-limit inputs',()=>{
+ for(const chunk of ['\u001b[200~abc\nxyz\u001b[201~','\u001b[D','\u0016','abc\nextra','a'.repeat(1025)]){
+  const p=createMaskedInputParser();assert.deepEqual(p.feed(chunk),{kind:'invalid'});
+ }
+ const p=createMaskedInputParser();assert.deepEqual(p.feed('\u0003'),{kind:'cancelled'});
+});
+test('setup retries UUID format and terminal control errors up to three times without disclosing values',async()=>{
+ const messages=[];const answers=['["'+OWNER+'"]',Error('INPUT_INVALID'),'  '+OWNER+'  '];
+ const io={ask:async()=>{const a=answers.shift();if(a instanceof Error)throw a;return a;},info:m=>messages.push(m)};
+ assert.equal(await askSetupValue(io,'owner'),OWNER);
+ assert.equal(messages.length,2);assert.ok(messages.every(m=>!m.includes(OWNER)));
+ let attempts=0;
+ await assert.rejects(askSetupValue({ask:async()=>{attempts++;return 'SENSITIVE_SENTINEL';},info:m=>messages.push(m)},'owner'),/INVALID_OWNER/);
+ assert.equal(attempts,3);assert.ok(messages.every(m=>!m.includes('SENSITIVE_SENTINEL')));
+});
+test('publishable key retries reject whitespace and secret format without normalization',async()=>{
+ const messages=[];const key='sb_publishable_'+ 'a'.repeat(24);const entries=[' '+key,'sb_secret_'+'b'.repeat(24),key];
+ assert.equal(await askSetupValue({ask:async()=>entries.shift(),info:m=>messages.push(m)},'key'),key);
+ assert.equal(messages.length,2);assert.ok(messages.every(m=>!m.includes(key)&&!m.includes('sb_secret_')));
 });

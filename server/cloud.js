@@ -7,7 +7,7 @@ import { decodeJwt } from 'jose';
 import { createClient } from '@supabase/supabase-js';
 import { existingUsernameSchema, profileWriteSchema, sanitizePublishedProfile, validateOwnedImages } from './schema.js';
 import { isLegacyUsername, usernameError } from '../src/username-rules.js';
-import { accountDraft, parseConfirmation, parseSignup, parseEmailRequest, parseRecoveryReset, passwordBlocklistReady } from './accounts.js';
+import { accountDraft, parseConfirmation, parseSignup, parseEmailRequest, parseRecoveryReset, passwordBlocklistReady, parseAgeDeclaration, AGE_POLICY_VERSION } from './accounts.js';
 import { authServiceStatus, configuredOrigin, loginCredentials, matchesCsrfToken, sessionCookieAttributes } from './auth.js';
 import { createSessionCodec } from './session-envelope.js';
 import { deleteAccountData, verifyDeletionPassword } from './account-deletion.js';
@@ -19,6 +19,7 @@ import { securityRequestLog } from './security-logging.js';
 import { rateLimit } from 'express-rate-limit';
 import { REQUEST_RATE_POLICY, requestRateLimitOptions } from './request-rate-limits.js';
 import { adminMfaPolicy } from './admin-mfa-policy.js';
+import { mountModerationRoutes } from './moderation.js';
 import { createPasswordBreachChecker } from './password-breach.js';
 
 const app = express();
@@ -53,6 +54,9 @@ const siteAdminIds = new Set((process.env.SITE_ADMIN_IDS||'').split(',').map(v=>
 const isSiteAdmin = user=>Boolean(user?.id&&siteAdminIds.has(user.id.toLowerCase()));
 const mfaPolicy=adminMfaPolicy({raw:process.env.SITE_ADMIN_TOTP_FACTORS,siteAdminIds});
 const registrationEnabled = Boolean(process.env.ENABLE_PUBLIC_SIGNUP==='true'&&serviceKey&&codec&&appOrigin);
+const ageAdmissionEnabled=process.env.ENABLE_AGE_ADMISSION==='true';
+async function ageGateOpen(){return ageAdmissionEnabled&&await rpc('dwya_age_admission_enabled',{})===true;}
+async function ageStatus(owner){const data=await rpc('dwya_get_age_status',{p_owner:owner});if(!data||!['unknown','age16','age17','adult'].includes(data.ageBand)||typeof data.publicationAllowed!=='boolean')throw new SecurityError(503,'Politica etaria indisponivel.','AGE_POLICY_UNAVAILABLE');const declarationEnabled=await ageGateOpen();return {ageBand:data.ageBand,declarationVersion:typeof data.declarationVersion==='string'?data.declarationVersion:null,publicationAllowed:declarationEnabled&&data.ageBand==='adult'&&data.reviewNeeded===false&&data.safetyReviewRequired!==true&&data.publicationAllowed,reviewNeeded:data.reviewNeeded!==false,safetyReviewRequired:data.safetyReviewRequired===true,declarationEnabled};}
 const authEnabled = Boolean(serviceKey&&codec);
 const emailLimits = {ip:5,identity:2,window:3600,global:75,globalWindow:86400};
 const mediaNamePattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.webp$/;
@@ -144,20 +148,24 @@ app.get('/api/profile',async(_req,res)=>{
  const data=await loadPublicProfile(process.env.DEFAULT_PROFILE_USERNAME||'bmw');
  if(!data)return res.status(404).json({error:'Perfil não encontrado.'});res.json({profile:data.published,updatedAt:data.updated_at,mediaVariants:data.mediaVariants});
 });
-app.get('/api/auth/options',(_req,res)=>res.json({registration:registrationEnabled&&passwordBlocklistReady}));
+app.get('/api/auth/options',async(_req,res)=>res.json({registration:registrationEnabled&&passwordBlocklistReady&&await ageGateOpen()}));
 
 app.post('/api/auth/register',origin,json,async(req,res)=>{
  if(!passwordBlocklistReady)return serviceError(res,503);
  if(!registrationEnabled)return res.status(404).json({error:'Cadastro indisponível.'});
+ const declaration=parseAgeDeclaration({ageBand:req.body?.ageBand});
+ if(!declaration.success)return res.status(400).json({error:'Informe sua faixa etaria.',code:'AGE_BAND_REQUIRED'});
+ if(declaration.data.ageBand==='under16')return res.status(403).json({error:'O cadastro ainda nao esta disponivel para esta faixa etaria.',code:'AGE_NOT_ELIGIBLE'});
  const parsed=parseSignup(req.body);
  if(!parsed.success){const issue=parsed.error.issues.find(i=>i.path[0]==='username');return res.status(400).json({error:issue?.message||'Informe um e-mail válido e uma senha de ao menos 15 caracteres, até 72 bytes UTF-8, que não seja comum.',...(issue?{field:'username'}:{})});}
- const {username,email,password}=parsed.data;
+ if(!await ageGateOpen())return res.status(503).json({error:'Cadastro temporariamente indisponivel.',code:'AGE_POLICY_UNAVAILABLE'});
+ const {username,email,password,ageBand}=parsed.data;
  await quota(req,'email-send',email,emailLimits);
  await quota(req,'signup',username,{ip:6,identity:3,window:3600,global:75,globalWindow:86400});
  await requireUncompromisedPassword(password);
  if(!await rpc('dwya_username_available',{p_username:username}))return res.status(409).json({error:'Este nome de usuário já está em uso.'});
  const proof=randomBytes(32).toString('hex');
- if(!await rpc('dwya_create_signup_intent',{p_email:email,p_username:username,p_proof:proof}))return res.status(409).json({error:'Este nome de usuário já está em uso ou reservado.'});
+ if(!await rpc('dwya_create_signup_intent',{p_email:email,p_username:username,p_proof:proof,p_age_band:ageBand,p_policy_version:AGE_POLICY_VERSION}))return res.status(409).json({error:'Este nome de usuário já está em uso ou reservado.'});
  const supabase=client();
  const {data,error}=await supabase.auth.signUp({email,password,options:{data:{dwya_signup_proof:proof}}});
  checkedProvider(error);
@@ -173,6 +181,7 @@ app.post('/api/auth/register',origin,json,async(req,res)=>{
 app.post('/api/auth/verify',origin,json,async(req,res)=>{
  if(!registrationEnabled)return res.status(404).json({error:'Cadastro indisponível.'});
  const parsed=parseConfirmation(req.body);if(!parsed.success)return res.status(400).json({error:'Informe o e-mail e o código de confirmação.'});
+ if(!await ageGateOpen())return res.status(503).json({error:'Cadastro temporariamente indisponivel.',code:'AGE_POLICY_UNAVAILABLE'});
  await quota(req,'otp-verify',parsed.data.email,{ip:15,identity:6,window:900,global:200});
  const supabase=client();const {data,error}=await supabase.auth.verifyOtp({email:parsed.data.email,token:parsed.data.code,type:'email'});
  checkedProvider(error);if(error){await audit(null,'email-verification','denied');return res.status(400).json({error:'Código inválido ou expirado.'});}
@@ -182,6 +191,7 @@ app.post('/api/auth/verify',origin,json,async(req,res)=>{
 app.post('/api/auth/resend',origin,json,async(req,res)=>{
  if(!registrationEnabled)return res.status(404).json({error:'Cadastro indisponível.'});
  const parsed=parseEmailRequest(req.body);if(!parsed.success)return res.status(400).json({error:'Informe um e-mail válido.'});
+ if(!await ageGateOpen())return res.status(503).json({error:'Cadastro temporariamente indisponivel.',code:'AGE_POLICY_UNAVAILABLE'});
  await quota(req,'email-send',parsed.data.email,emailLimits);
  const {error}=await client().auth.resend({type:'signup',email:parsed.data.email});
  checkedProvider(error);
@@ -245,6 +255,23 @@ app.post('/api/login',origin,json,async(req,res)=>{
  res.json({ok:true});
 });
 app.get('/api/me',auth,(req,res)=>res.json({csrf:req.csrf}));
+app.get('/api/auth/age',auth,requireAdminProfileMfa,async(req,res)=>res.json(await ageStatus(req.user.id)));
+app.post('/api/auth/age',origin,json,auth,csrf,requireAdminProfileMfa,async(req,res)=>{
+ const parsed=parseAgeDeclaration(req.body);
+ if(!parsed.success)return res.status(400).json({error:'Informe sua faixa etaria.',code:'AGE_BAND_REQUIRED'});
+ const before=await ageStatus(req.user.id);
+ if(before.safetyReviewRequired)return res.status(409).json({error:'Esta conta requer revisao de seguranca. Entre em contato com o suporte.',code:'AGE_SAFETY_REVIEW_REQUIRED'});
+ if(before.ageBand!=='unknown')return res.status(409).json({error:'A faixa etaria ja foi declarada. Para corrigir, entre em contato com o suporte.',code:'AGE_ALREADY_DECLARED'});
+ if(parsed.data.ageBand==='under16'){
+  await quota(req,'age-declaration',req.user.id,{ip:10,identity:3,window:3600,global:100});
+  if(!await rpc('dwya_flag_safety_review',{p_owner:req.user.id,p_policy_version:AGE_POLICY_VERSION}))throw new SecurityError(503,'Nao foi possivel registrar a revisao de seguranca.','AGE_POLICY_UNAVAILABLE');
+  return res.status(403).json({error:'Esta conta requer revisao de seguranca. Entre em contato com o suporte.',code:'AGE_SAFETY_REVIEW_REQUIRED'});
+ }
+ if(!before.declarationEnabled)return res.status(503).json({error:'Politica etaria indisponivel.',code:'AGE_POLICY_UNAVAILABLE'});
+ await quota(req,'age-declaration',req.user.id,{ip:10,identity:3,window:3600,global:100});
+ if(!await rpc('dwya_classify_age',{p_owner:req.user.id,p_age_band:parsed.data.ageBand,p_policy_version:AGE_POLICY_VERSION}))return res.status(409).json({error:'Nao foi possivel registrar a declaracao.',code:'AGE_ALREADY_DECLARED'});
+ return res.json(await ageStatus(req.user.id));
+});
 app.post('/api/logout',origin,auth,csrf,async(req,res)=>{
  if(!await rpc('dwya_revoke_session',{p_owner:req.user.id,p_sid:req.dwyaSession.sid}))return serviceError(res,503);
  let providerRevocationConfirmed=false;
@@ -253,8 +280,37 @@ app.post('/api/logout',origin,auth,csrf,async(req,res)=>{
  if(!providerRevocationConfirmed){console.warn('security_event:logout_provider_revocation_unconfirmed');return res.status(202).json({ok:true,providerRevocationConfirmed:false});}
  return res.json({ok:true});
 });
-app.get('/api/admin/overview',auth,requireSiteAdmin,requireAdminMfa,(_req,res)=>res.json({registrationEnabled:registrationEnabled&&passwordBlocklistReady,projectMode:'cloud'}));
+app.get('/api/admin/overview',auth,requireSiteAdmin,requireAdminMfa,async(_req,res)=>res.json({registrationEnabled:registrationEnabled&&passwordBlocklistReady&&await ageGateOpen(),projectMode:'cloud'}));
+app.get('/api/admin/age-reviews',auth,requireSiteAdmin,requireAdminMfa,async(req,res)=>{
+ if(Object.keys(req.query).some(k=>!['limit','cursor'].includes(k)))return res.status(400).json({error:'Consulta invalida.'});
+ const {limit='20',cursor}=req.query;
+ if(typeof limit!=='string'||!/^(?:[1-9]|[1-4][0-9]|50)$/.test(limit)||(cursor!==undefined&&!factorId(cursor)))return res.status(400).json({error:'Consulta invalida.'});
+ await quota(req,'age-review-list',req.user.id,{ip:30,identity:20,window:300,global:100});
+ await requireAudit(req.user.id,'age-review-list','ok');
+ const result=await rpc('dwya_admin_age_reviews',{p_actor:req.user.id,p_native_sid:nativeSessionId(req.dwyaSession.access,req.user.id),p_factor_id:req.dwyaSession.factor,p_limit:Number(limit),p_cursor:cursor??null});
+ if(!result)return res.status(403).json({error:'Acesso restrito a revisao.',code:'MFA_REQUIRED'});
+ if(!Array.isArray(result.reviews)||result.reviews.length>Number(limit)||(result.nextCursor!==null&&!factorId(result.nextCursor)))throw new SecurityError(503,'Revisao temporariamente indisponivel.');
+ const approvalEnabled=ageAdmissionEnabled&&result.approvalEnabled===true;
+ const reviews=result.reviews.map(item=>{
+  if(!item||!factorId(item.ownerId)||typeof item.username!=='string'||!existingUsernameSchema.safeParse(item.username).success||typeof item.reviewNeeded!=='boolean'||typeof item.safetyReviewRequired!=='boolean'||typeof item.hasPublished!=='boolean')throw new SecurityError(503,'Revisao temporariamente indisponivel.');
+  return {ownerId:item.ownerId,username:item.username,reviewNeeded:item.reviewNeeded,safetyReviewRequired:item.safetyReviewRequired,hasPublished:item.hasPublished,canApprove:approvalEnabled&&item.canApprove===true&&!item.safetyReviewRequired,canDeny:item.canDeny===true};
+ });
+ res.json({reviews,nextCursor:result.nextCursor,approvalEnabled});
+});
 
+app.post('/api/admin/age-reviews/:ownerId/decision',origin,json,auth,csrf,requireSiteAdmin,requireAdminMfa,async(req,res)=>{
+ const {action,reasonCode,password}=req.body||{};
+ const validReason=action==='approve'?reasonCode==='low_risk_self_declaration_accepted':action==='deny'&&['insufficient_assurance','legal_review_required','safety_concern','moderation_restricted'].includes(reasonCode);
+ if(!factorId(req.params.ownerId)||Object.keys(req.body||{}).length!==3||!validReason||typeof password!=='string'||!password||password.length>256)return res.status(400).json({error:'Dados invalidos.'});
+ await quota(req,'age-review-decision',req.user.id,{ip:10,identity:6,window:3600,global:30});
+ const status=await verifyDeletionPassword(client(),req.user,{password});
+ if(status===400||status===401)return res.status(status).json({error:'Confirme sua senha atual.'});
+ if(status)return serviceError(res,status);
+ if(action==='approve'&&!await ageGateOpen())return res.status(409).json({error:'Revisao indisponivel ou estado alterado.'});
+ const accepted=await rpc('dwya_admin_resolve_age_review',{p_actor:req.user.id,p_native_sid:nativeSessionId(req.dwyaSession.access,req.user.id),p_factor_id:req.dwyaSession.factor,p_owner:req.params.ownerId,p_policy_version:AGE_POLICY_VERSION,p_action:action,p_reason_code:reasonCode});
+ if(accepted!==true)return res.status(409).json({error:'Revisao indisponivel ou estado alterado.'});
+ return res.json({ok:true});
+});
 app.get('/api/admin/mfa/status',auth,requireSiteAdmin,async(req,res)=>{
  const {data,error}=await req.supabase.auth.mfa.listFactors();checkedProvider(error);if(error)return serviceError(res,503);
  const factors=(data?.all||[]).filter(f=>f.factor_type==='totp'&&mfaPolicy.approved(req.user.id,f.id)&&(mfaPolicy.bootstrap||f.status==='verified')).map(f=>({id:f.id,status:f.status,friendlyName:f.friendly_name||'Autenticador'}));
@@ -358,6 +414,7 @@ app.put('/api/profile-settings',origin,json,auth,csrf,requireAdminProfileMfa,asy
  res.json({ok:true,revision});
 });
 app.post('/api/profile-settings/publish',origin,auth,csrf,requireAdminProfileMfa,json,async(req,res)=>{
+ if(!(await ageStatus(req.user.id)).publicationAllowed)return res.status(403).json({error:'A publicacao ainda nao esta disponivel para esta conta.',code:'AGE_PUBLICATION_RESTRICTED'});
  const body=req.body;
  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length!==1||!factorId(body.revision))return res.status(400).json({error:'Confirme a versao do rascunho antes de publicar.'});
  const revision=body.revision;
@@ -435,6 +492,7 @@ app.get('/api/media/:owner/:file',async(req,res)=>{
  res.removeHeader('X-Robots-Tag');
  res.type('image/webp').set('Cache-Control','no-store').send(Buffer.from(await data.arrayBuffer()));
 });
+mountModerationRoutes(app,{origin,json,auth,csrf,requireSiteAdmin,requireAdminMfa,requireAdminProfileMfa,quota,rpc,client,nativeSessionId,serviceError});
 app.use((_req,res)=>res.status(404).json({error:'Rota não encontrada.'}));
 app.use((err,_req,res,_next)=>{
  if(err instanceof SecurityError){if(err.status===429)res.set('Retry-After','60');return res.status(err.status).json({error:err.message,code:err.code});}

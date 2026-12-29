@@ -17,6 +17,8 @@ import './profile-editor.css';
 import './profile-toast.css';
 import './destructive.css';
 import EditorActions from './EditorActions';
+import AgeAccount,{readAgeStatus} from './AgeAccount';
+import { OwnerModeration } from './ModerationPanel';
 import { snapshotProfile } from './profile-snapshot.js';
 import EditorLinks from './EditorLinks';
 import ProfileSidebar from './ProfileSidebar';
@@ -86,17 +88,20 @@ function ProfileToast({ notice, onDismiss, passive }) {
 export default function ProfileSettings({ initialLogout = false }){
  const [checking,setChecking]=useState(true),[profile,setProfile]=useState(null),[tab,setTab]=useState('profile'),[error,setError]=useState(''),[notice,setNotice]=useState(null),[busy,setBusy]=useState(false),[savedSnapshot,setSavedSnapshot]=useState(null),[saving,setSaving]=useState(false),[saveError,setSaveError]=useState(''),[fieldIssues,setFieldIssues]=useState({}),[publication,setPublication]=useState({at:null,username:null});
  const [mfaRequired,setMfaRequired]=useState(false);
+ const [ageStatus,setAgeStatus]=useState(null),[ageError,setAgeError]=useState(''),[pendingDraft,setPendingDraft]=useState(false);
+ const publicationAllowed=ageStatus?.publicationAllowed===true;
  const saveLock=useRef(false);
  const uploadLock=useRef(0),[uploadsPending,setUploadsPending]=useState(0);
  const savedUsername=useRef(null);
  const dirty=profile!==null&&savedSnapshot!==null&&snapshotProfile(profile)!==savedSnapshot;
- const actionsVisible=dirty||saving||uploadsPending>0;
+ const canSave=dirty||(publicationAllowed&&pendingDraft);
+ const actionsVisible=canSave||saving||uploadsPending>0;
  const [canAdministerSite,setCanAdministerSite]=useState(false);
  const [canExportAccount,setCanExportAccount]=useState(false),[exportConfirm,setExportConfirm]=useState(false),[exportError,setExportError]=useState('');
  const [canDeleteAccount,setCanDeleteAccount]=useState(false),[deleteConfirm,setDeleteConfirm]=useState(false),[deleteError,setDeleteError]=useState('');
  const [logoutConfirm,setLogoutConfirm]=useState(initialLogout),[logoutError,setLogoutError]=useState('');
  const leavingAccount=useRef(false);
- const clearPrivate=()=>{leavingAccount.current=true;setMfaRequired(false);setProfile(null);setSavedSnapshot(null);setPublication({at:null,username:null});setNotice(null);setDeleteError('');setLogoutError('');setExportError('');setExportConfirm(false);};
+ const clearPrivate=()=>{leavingAccount.current=true;setAgeStatus(null);setAgeError('');setPendingDraft(false);setMfaRequired(false);setProfile(null);setSavedSnapshot(null);setPublication({at:null,username:null});setNotice(null);setDeleteError('');setLogoutError('');setExportError('');setExportConfirm(false);};
  const session=usePrivateSession({onInvalid:clearPrivate});
  const beginUpload=()=>{
   if(uploadLock.current||saveLock.current||busy||session.blocked||mfaRequired)return null;
@@ -134,6 +139,21 @@ export default function ProfileSettings({ initialLogout = false }){
   setExportConfirm(false);setDeleteConfirm(false);setMobileMenuOpen(false);
   return true;
  }
+ async function loadAge(signal){
+  setAgeStatus(null);setAgeError('');
+  try{const state=readAgeStatus(await session.read('/api/auth/age',{cache:'no-store',signal}));if(!signal?.aborted)setAgeStatus(state);}
+  catch(e){if(!signal?.aborted){if(e.status===401)session.retry();else if(!requestMfa(e))setAgeError(apiErrorMessage(e));}}
+ }
+ async function declareAge(ageBand){
+  try{
+   const state=readAgeStatus(await profileMutation('/api/auth/age',{method:'POST',body:JSON.stringify({ageBand})}));
+   setAgeStatus(state);setAgeError('');
+  }catch(e){
+   if(e.code!=='AGE_SAFETY_REVIEW_REQUIRED')throw e;
+   setAgeStatus(current=>({...current,publicationAllowed:false,reviewNeeded:true,safetyReviewRequired:true}));
+   setAgeError('');
+  }
+ }
  async function loadSettings(signal,preserveDraft=false){
   setError('');
   try{
@@ -142,9 +162,9 @@ export default function ProfileSettings({ initialLogout = false }){
    const parsed=readProfile(d.profile,{allowPrivate:true});
    if(!parsed)throw new Error('O rascunho recebido não é válido.');
    // A verified step-up never silently overwrites the visible unsaved draft.
-   if(!preserveDraft){savedUsername.current=parsed.username;setSavedSnapshot(snapshotProfile(parsed));setProfile(parsed);setPublication({at:d.publishedAt,username:d.publishedUsername});}
+   if(!preserveDraft){savedUsername.current=parsed.username;setSavedSnapshot(snapshotProfile(parsed));setProfile(parsed);setPublication({at:d.publishedAt,username:d.publishedUsername});setPendingDraft(Boolean(d.updatedAt&&(!d.publishedAt||Date.parse(d.updatedAt)>Date.parse(d.publishedAt))));}
    setCanDeleteAccount(d.canDeleteAccount===true);setCanExportAccount(d.canExportAccount===true);setCanAdministerSite(d.canAdministerSite===true);
-   setMfaRequired(false);
+   setMfaRequired(false);await loadAge(signal);
   }catch(e){
    if(signal?.aborted)return;
    if(e.status===401){session.retry();return;}
@@ -170,7 +190,7 @@ export default function ProfileSettings({ initialLogout = false }){
  const link=(id,key,value)=>{setProfile(p=>({...p,links:p.links.map(l=>l.id===id?{...l,[key]:value}:l)}));clearFeedback();};
  function move(index,direction){const links=[...profile.links];[links[index],links[index+direction]]=[links[index+direction],links[index]];update('links',links);}
  async function save(){
-  if(busy||saveLock.current||uploadLock.current||session.blocked||mfaRequired||!dirty)return;
+  if(busy||saveLock.current||uploadLock.current||session.blocked||mfaRequired||!canSave)return;
   const issue=profile.username===savedUsername.current?null:usernameError(profile.username);
   if(issue){
    setFieldIssues({username:issue});setSaveError(issue);
@@ -185,17 +205,25 @@ export default function ProfileSettings({ initialLogout = false }){
   try{
    const draft=await profileMutation('/api/profile-settings',{method:'PUT',body:JSON.stringify(submitted)});
    if(draft?.ok!==true||typeof draft.revision!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(draft.revision))throw new Error('O servidor não confirmou a revisão salva.');
-   draftSaved=true;
+   draftSaved=true;setPendingDraft(true);
+   if(!publicationAllowed){
+    const username=submitted.username.trim().toLowerCase();
+    savedUsername.current=username;setSavedSnapshot(snapshotProfile({...submitted,username}));
+    setProfile(current=>current.username===submitted.username?{...current,username}:current);
+    setNotice({kind:'success',title:'Rascunho salvo',detail:'Nenhuma nova publicação foi realizada.'});
+    return;
+   }
    const result=await profileMutation('/api/profile-settings/publish',{method:'POST',body:JSON.stringify({revision:draft.revision})});
    if(result?.ok!==true)throw new Error('O servidor não confirmou a publicação.');
    const username=submitted.username.trim().toLowerCase();
    savedUsername.current=username;
    setSavedSnapshot(snapshotProfile({...submitted,username}));
    setProfile(current=>current.username===submitted.username?{...current,username}:current);
-   setPublication({at:result.updatedAt,username});
+   setPublication({at:result.updatedAt,username});setPendingDraft(false);
    setNotice({kind:'success',title:'Alterações salvas',detail:'As alterações já estão no ar.'});
   }catch(e){
    if(e.status===401){session.retry();}
+   if(e.code==='AGE_PUBLICATION_RESTRICTED'){setAgeStatus(current=>current?{...current,publicationAllowed:false}:null);}
    let reason=e.code==='MFA_REQUIRED'?'Confirme seu autenticador e revise as alterações antes de tentar novamente.':apiErrorMessage(e);
    if(e.code==='DRAFT_CHANGED'){reason='O rascunho mudou em outra aba. Revise e salve novamente para publicar somente suas alterações.';}
    else if(e.status===400||e.status===409){
@@ -290,15 +318,16 @@ export default function ProfileSettings({ initialLogout = false }){
      onLogout={()=>{setMobileMenuOpen(false);setLogoutError('');setLogoutConfirm(true);}}/>
    <div className="admin-workspace" inert={workspaceBlocked}>
    <main className="admin-main" aria-labelledby="editor-section-heading" inert={busy||saving}>
-   {tab==='profile'&&<SettingsSection title="Seu perfil" description="Edite suas informações."><section className="editor-card profile-details-editor"><UploadField label="Foto de perfil" kind="avatar" value={profile.avatar} onChange={v=>update('avatar',v)} onError={uploadError}/><div className="form-grid"><Field id="profile-name" label="Nome" error={fieldIssues.name} maxLength={60} value={profile.name} onChange={e=>update('name',e.target.value)}/><Field id="profile-username" label="Nome de usuário" error={fieldIssues.username} prefix="@" maxLength={Math.max(USERNAME_MAX,savedUsername.current?.length||0)} value={profile.username} onChange={e=>update('username',e.target.value)}/></div><Field label="Como você se define?" maxLength={80} value={profile.role} onChange={e=>update('role',e.target.value)} placeholder="Criativo por natureza"/><Field label="Biografia" help={`${profile.bio.length}/240 caracteres`}><textarea maxLength={240} rows={3} value={profile.bio} onChange={e=>update('bio',e.target.value)}/></Field><Field label="Localização" maxLength={80} value={profile.location} onChange={e=>update('location',e.target.value)}/></section></SettingsSection>}
+    {!publicationAllowed&&tab!=='account'&&<section className="editor-card age-editor-notice"><h2>Publicação indisponível</h2><p>Novas alterações podem ser salvas como rascunho, sem publicação. Consulte as regras de privacidade da sua conta.</p><button type="button" className="secondary-button editor-action" onClick={()=>navigateSection('account')}>Minha conta</button></section>}
+    {tab==='profile'&&<SettingsSection title="Seu perfil" description="Edite suas informações."><section className="editor-card profile-details-editor"><UploadField label="Foto de perfil" kind="avatar" value={profile.avatar} onChange={v=>update('avatar',v)} onError={uploadError}/><div className="form-grid"><Field id="profile-name" label="Nome" error={fieldIssues.name} maxLength={60} value={profile.name} onChange={e=>update('name',e.target.value)}/><Field id="profile-username" label="Nome de usuário" error={fieldIssues.username} prefix="@" maxLength={Math.max(USERNAME_MAX,savedUsername.current?.length||0)} value={profile.username} onChange={e=>update('username',e.target.value)}/></div><Field label="Como você se define?" maxLength={80} value={profile.role} onChange={e=>update('role',e.target.value)} placeholder="Criativo por natureza"/><Field label="Biografia" help={`${profile.bio.length}/240 caracteres`}><textarea maxLength={240} rows={3} value={profile.bio} onChange={e=>update('bio',e.target.value)}/></Field>{ageStatus?.ageBand==='adult'?<Field label="Localização" maxLength={80} value={profile.location} onChange={e=>update('location',e.target.value)}/>:<div className="field"><span>Localização</span><small>Não é possível adicionar localização nesta conta. {profile.location?'Você pode remover a informação existente.':''}</small>{profile.location&&<button type="button" className="secondary-button editor-action" onClick={()=>update('location','')}>Remover localização</button>}</div>}</section></SettingsSection>}
    {tab==='links'&&<EditorLinks links={profile.links} updateLinks={next=>update('links',next)} updateLink={link} moveLink={move} UploadField={UploadField} onUploadError={uploadError}/>}
    {tab==='appearance'&&<SettingsSection title="Aparência" description="Personalize as cores, o fundo e a textura do seu perfil."><section className="editor-card"><h2>Fundo & enquadramento</h2><UploadField label="Imagem de fundo" value={profile.appearance.banner} onChange={v=>appearance('banner',v)} onError={uploadError}/>{profile.appearance.banner&&<><div className="crop-previews"><div><span>Computador</span><img src={profile.appearance.banner} style={{objectPosition:`50% ${profile.appearance.bannerDesktop}%`}} alt="Enquadramento para computador"/></div><div><span>Celular</span><img src={profile.appearance.banner} style={{objectPosition:`50% ${profile.appearance.bannerMobile}%`}} alt="Enquadramento para celular"/></div></div><Range label="Posição vertical · computador" value={profile.appearance.bannerDesktop} onChange={v=>appearance('bannerDesktop',v)}/><Range label="Posição vertical · celular" value={profile.appearance.bannerMobile} onChange={v=>appearance('bannerMobile',v)}/><Range label="Intensidade do gradiente" value={profile.appearance.gradient} onChange={v=>appearance('gradient',v)}/></>}</section><section className="editor-card"><h2>Cor & luz</h2><div className="field"><span id="default-theme-label">Tema do perfil</span><div className="theme-options" role="group" aria-labelledby="default-theme-label">{[['dark','Escuro',Moon],['light','Claro',Sun]].map(([id,label,Icon])=><button key={id} type="button" aria-pressed={profile.appearance.defaultTheme===id} onClick={()=>appearance('defaultTheme',id)}><Icon size={16} aria-hidden="true"/>{label}</button>)}</div><small>O tema escolhido aqui vale para todos os visitantes depois de salvar.</small></div><div className="profile-accent-field"><EditorColor label="Detalhes" value={profile.appearance.accent} onChange={v=>appearance('accent',v)}/></div></section><section className="editor-card glass-style-section"><h2>Estilo dos botões</h2><div className="field"><span id="profile-finish-label">Acabamento do perfil público</span><div className="theme-options finish-options" role="group" aria-labelledby="profile-finish-label">{[['matte','Fosco',Circle],['glass','Liquid Glass',Layers],['metal','Metal líquido',Droplet]].map(([id,label,Icon])=><button key={id} type="button" aria-pressed={getProfileButtonFinish(profile.appearance)===id} onClick={()=>appearance('buttonFinish',id)}><Icon size={16} aria-hidden="true"/><span>{label}</span></button>)}</div>{getProfileButtonFinish(profile.appearance)==='metal'&&<small>Reflexo metálico com visual fixo, sem controles extras.</small>}</div><GlassPreview appearance={profile.appearance} links={profile.links}/>{getProfileButtonFinish(profile.appearance)==='glass'&&<div className="glass-style-ranges"><Range label="Opacidade do vidro" value={profile.appearance.glass} min={8} max={90} onChange={v=>appearance('glass',v)}/><Range label="Desfoque do vidro" value={profile.appearance.blur} max={40} suffix="px" onChange={v=>appearance('blur',v)}/></div>}</section></SettingsSection>}
    {tab==='effects'&&<SettingsSection title="Partículas" description="Detalhes sutis que dão vida ao fundo."><section className="editor-card"><div className="effect-stage"><Particles settings={profile.appearance}/><span>{profile.appearance.effect==='none'?'Escolha um efeito abaixo':'Prévia ao vivo'}</span></div><div className="effect-selector" role="group" aria-label="Tipo de partícula">{[['none','Sem efeito',Circle],['rain','Chuva',Slash],['snow','Neve',Snowflake],['orbs','Esferas',CircleDot]].map(([id,label,Icon])=><button key={id} type="button" aria-pressed={profile.appearance.effect===id} className={profile.appearance.effect===id?'selected':''} onClick={()=>appearance('effect',id)}><Icon size={23} aria-hidden="true"/><span>{label}</span></button>)}</div>{profile.appearance.effect!=='none'&&<div className="effect-controls">{[['intensity','Quantidade'],['speed','Velocidade'],['size','Tamanho'],['opacity','Opacidade']].map(([key,label])=><Range key={key} label={label} min={1} value={profile.appearance[key]} onChange={v=>appearance(key,v)}/>)}</div>}</section></SettingsSection>}
    {tab==='seo'&&<SettingsSection title="Compartilhamento" description="Defina como seu perfil aparece nas buscas e ao compartilhar."><section className="editor-card"><Field label="Título do site" value={profile.seo.title} maxLength={100} onChange={e=>seo('title',e.target.value)} help={`${profile.seo.title.length}/100 caracteres`}/><Field label="Descrição" help={`${profile.seo.description.length}/200 caracteres`}><textarea value={profile.seo.description} maxLength={200} rows={3} onChange={e=>seo('description',e.target.value)}/></Field><UploadField label="Imagem de compartilhamento" value={profile.seo.image} onChange={v=>seo('image',v)} onError={uploadError}/><p className="field-help">Para uma boa prévia, use uma imagem de 1200 × 630 pixels.</p><div className="seo-preview">{profile.seo.image&&<img src={profile.seo.image} alt="Prévia de compartilhamento"/>}<div><small>{location.hostname}</small><h3>{profile.seo.title}</h3><p>{profile.seo.description}</p></div></div></section></SettingsSection>}
-   {tab==='account'&&<SettingsSection title="Sua conta" description="Gerencie sua conta no dwya.">{canExportAccount&&<section className="editor-card account-delete-card"><h2>Seus dados</h2><p>Baixe uma cópia dos dados da sua conta, do rascunho e do perfil publicado. As imagens não são incluídas no arquivo.</p><button type="button" className="secondary-button editor-action" data-export-account-trigger onClick={()=>{setExportError('');setExportConfirm(true);}}><Download size={16}/>Baixar meus dados</button></section>}{canDeleteAccount&&<section className="editor-card account-delete-card"><h2>Apagar conta</h2><p>Isso apaga sua conta, o perfil público, o rascunho e as imagens enviadas. Não dá para desfazer.</p><button type="button" className="secondary-button editor-action destructive" data-delete-account-trigger onClick={()=>{setDeleteError('');setDeleteConfirm(true);}}><Trash2 size={16}/>Apagar minha conta</button></section>}</SettingsSection>}
+   {tab==='account'&&<SettingsSection title="Sua conta" description="Gerencie sua conta no dwya."><AgeAccount status={ageStatus} error={ageError} onRetry={()=>loadAge()} onDeclare={declareAge} disabled={busy||saving||session.blocked}/><OwnerModeration read={session.read} mutate={profileMutation} disabled={busy||saving||session.blocked}/>{canExportAccount&&<section className="editor-card account-delete-card"><h2>Seus dados</h2><p>Baixe uma cópia dos dados da sua conta, do rascunho e do perfil publicado. As imagens não são incluídas no arquivo.</p><button type="button" className="secondary-button editor-action" data-export-account-trigger onClick={()=>{setExportError('');setExportConfirm(true);}}><Download size={16}/>Baixar meus dados</button></section>}{canDeleteAccount&&<section className="editor-card account-delete-card"><h2>Apagar conta</h2><p>Isso apaga sua conta, o perfil público, o rascunho e as imagens enviadas. Não dá para desfazer.</p><button type="button" className="secondary-button editor-action destructive" data-delete-account-trigger onClick={()=>{setDeleteError('');setDeleteConfirm(true);}}><Trash2 size={16}/>Apagar minha conta</button></section>}</SettingsSection>}
    {tab!=='account'&&<p className="published-at">{publication.at?`Última publicação: ${new Date(publication.at).toLocaleString('pt-BR')}`:'Seu perfil ainda não foi publicado.'}</p>}
    </main></div>
-   {tab!=='account'&&<div inert={workspaceBlocked} hidden={workspaceBlocked}><EditorActions visible={actionsVisible} saving={saving} uploading={uploadsPending>0} error={saveError} onSave={save}/></div>}
+   {tab!=='account'&&<div inert={workspaceBlocked} hidden={workspaceBlocked}><EditorActions publicationAllowed={publicationAllowed} visible={actionsVisible} saving={saving} uploading={uploadsPending>0} error={saveError} onSave={save}/></div>}
    {!workspaceBlocked&&<ProfileToast notice={dirty&&notice?.kind==='success'?null:notice} onDismiss={dismissNotice}/>}
    {logoutDialog}
    {exportConfirm&&<div className="modal-backdrop"><div ref={exportRef} className="confirm-dialog delete-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="export-account-title" aria-describedby="export-account-description" onKeyDown={e=>{if(e.key==='Escape'&&!busy)setExportConfirm(false);}}><h2 id="export-account-title">Baixar seus dados?</h2><p id="export-account-description">Confirme a senha atual para baixar um arquivo JSON. O arquivo pode conter informações privadas; não compartilhe sem revisar.</p><form className="delete-confirm-form" onSubmit={exportAccount} aria-busy={busy}><Field label="Confirme sua senha" type="password" name="password" autoComplete="current-password" maxLength={256} required disabled={busy}/>{exportError&&<p className="form-error" role="alert">{exportError}</p>}<div className="delete-confirm-actions"><button type="button" className="secondary-button" data-export-cancel onClick={()=>setExportConfirm(false)} disabled={busy}>Cancelar</button><button type="submit" className="primary-button editor-action" disabled={busy||uploadsPending>0}>{busy?<Loader2 size={16} className="spin" aria-hidden="true"/>:<Download size={16} aria-hidden="true"/>}{busy?'Preparando.':'Baixar arquivo'}</button></div></form></div></div>}
