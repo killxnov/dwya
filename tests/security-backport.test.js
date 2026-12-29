@@ -1,20 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {createHash} from 'node:crypto';
+import {assertJsonLdHash} from '../scripts/assert-json-ld-hash.mjs';
 import express from 'express';
 import {rateLimit} from 'express-rate-limit';
 import {requestAddress,requestRateLimitOptions} from '../server/request-rate-limits.js';
-import {CSP,JSON_LD_HASH,HSTS_VALUE,PERMISSIONS_POLICY} from '../server/security-headers.js';
+import {CSP,HSTS_VALUE,PERMISSIONS_POLICY} from '../server/security-headers.js';
 import {sanitizePublishedProfile,initialProfile} from '../server/schema.js';
 import {safeLinkUrl} from '../src/profile-safety.js';
 import {profileDocument,notFoundDocument} from '../server/page-shell.js';
 
 test('CSP pins exact baseline inline JSON-LD hash; Vercel config preserves blocked CI branches',async()=>{
  const html=await readFile('index.html','utf8');
- const scripts=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].filter(m=>!/\bsrc=/i.test(m[1]));
- assert.equal(scripts.length,1);assert.match(scripts[0][1],/application\/ld\+json/);
- assert.equal(JSON_LD_HASH,"'sha256-"+createHash('sha256').update(scripts[0][2]).digest('base64')+"'");
+ assert.doesNotThrow(()=>assertJsonLdHash(html));
  const v=JSON.parse(await readFile('vercel.json','utf8')),headers=Object.fromEntries(v.headers.find(h=>h.source==='/(.*)').headers.map(h=>[h.key,h.value]));
  assert.equal(headers['Content-Security-Policy'],CSP);assert.equal(headers['Strict-Transport-Security'],HSTS_VALUE);assert.equal(headers['Permissions-Policy'],PERMISSIONS_POLICY);
  assert.equal(v.git.deploymentEnabled['ci/security-hotfix'],false);assert.equal(v.git.deploymentEnabled['ci/security-validation'],false);
@@ -55,4 +53,21 @@ test('process and client limit before JSON parsing; rejected entries cannot cons
   const r=await fetch(base,{method:'POST',headers:{'content-type':'application/json','x-forwarded-for':'192.0.2.2'},body:'{broken'});
   assert.equal(r.status,429);assert.match(r.headers.get('cache-control'),/no-store/);assert.ok(r.headers.get('retry-after'));assert.equal(reached,1);
  }finally{await new Promise(r=>s.close(r));}
+});
+
+test('HTML-aware CSP assertion handles whitespace closings and rejects additional inline or malformed scripts',async()=>{
+ const html=await readFile('index.html','utf8');
+ assert.doesNotThrow(()=>assertJsonLdHash(html.replace('</script>','</script >')));
+ assert.doesNotThrow(()=>assertJsonLdHash(html.replace('</script>','</ScRiPt >')));
+ const inserts=[
+  '<script>globalThis.fixture=1</script >',
+  '<script data-src="/not-an-external.js">globalThis.fixture=1</script >',
+  '<script src="/fixture.js">globalThis.fixture=1</script >',
+  '<template><script>globalThis.fixture=1</script ></template>',
+  '<svg><script>globalThis.fixture=1</script ></svg>',
+  '<script>unterminated'
+ ];
+ for(const insertion of inserts)assert.throws(()=>assertJsonLdHash(html.replace('</head>',insertion+'</head>')));
+ assert.throws(()=>assertJsonLdHash(html.replace('"name":"dwya"','"name":"different"')));
+ assert.throws(()=>assertJsonLdHash(html.replace('</script>','')));
 });
