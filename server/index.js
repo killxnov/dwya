@@ -1,5 +1,7 @@
 import express from 'express';
 import helmet from 'helmet';
+import { helmetSecurityOptions, PERMISSIONS_POLICY } from './security-headers.js';
+import { requestRateLimitOptions, REQUEST_RATE_POLICY } from './request-rate-limits.js';
 import { rateLimit } from 'express-rate-limit';
 import multer from 'multer';
 import sharp from 'sharp';
@@ -19,9 +21,18 @@ if ((production || process.env.APP_ORIGIN) && !appOrigin) throw new Error('Confi
 const app = express();
 app.disable('x-powered-by');
 if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY));
-app.use(helmet({ contentSecurityPolicy: production ? { directives: { defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", 'blob:', 'data:'], fontSrc: ["'self'"], connectSrc: ["'self'"], objectSrc: ["'none'"], baseUri: ["'self'"], frameAncestors: ["'none'"] } } : false, strictTransportSecurity: production ? undefined : false, crossOriginEmbedderPolicy: false }));
-app.use('/api', (_req,res,next) => { res.set({'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'}); next(); });
-app.use(express.json({ limit: '120kb' }));
+app.use(helmet(helmetSecurityOptions(production)));
+app.use((req,res,next)=>{
+ res.set('Permissions-Policy',PERMISSIONS_POLICY);
+ const route=req.path.toLowerCase().replace(/\/+$/,'')||'/';
+ if(['/login','/signin','/logout','/signup','/perfil','/perfil/preview','/profile','/assets/auth-shell.html','/gerenciar-site','/admin'].includes(route)||route.startsWith('/admin/'))privatePageHeaders(res);
+ next();
+});
+app.use('/api', (_req,res,next) => { res.set({'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'}); next(); });
+if(!process.env.SUPABASE_URL){
+ app.use('/api',rateLimit(requestRateLimitOptions({scope:'process',limit:REQUEST_RATE_POLICY.api.processLimit,privateResponse:true,isVercel:false})),rateLimit(requestRateLimitOptions({scope:'client',limit:REQUEST_RATE_POLICY.api.clientLimit,privateResponse:true,isVercel:false})));
+ app.use(express.json({ limit: '120kb',strict:true,inflate:false }));
+}
 const cookieName = production ? '__Host-profile' : 'profile_session';
 const cookieAttributes = sessionCookieAttributes(production);
 const cookieOptions = { ...cookieAttributes, maxAge: 12 * 3600000 };
@@ -66,8 +77,9 @@ app.put('/api/profile-settings', auth, sameOrigin, csrf, (req,res) => {
   res.json({ ok: true });
 });
 app.post('/api/profile-settings/publish', auth, sameOrigin, csrf, (_req,res) => { const time = new Date().toISOString(); db.prepare('UPDATE profiles SET published=draft,updated_at=? WHERE id=1').run(time); res.json({ ok:true, updatedAt:time }); });
+const uploadBudget=rateLimit(requestRateLimitOptions({scope:'process',limit:12,windowMs:3600000,privateResponse:true,isVercel:false}));
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8*1024*1024, files:1, fields:0 }, fileFilter: (_req,file,cb) => cb(null,['image/jpeg','image/png','image/webp','image/avif'].includes(file.mimetype)) });
-app.post('/api/profile-settings/upload', auth, sameOrigin, csrf, upload.single('image'), async(req,res) => {
+app.post('/api/profile-settings/upload', auth, sameOrigin, csrf, uploadBudget, upload.single('image'), async(req,res) => {
   if (!req.file) return res.status(400).json({ error:'Envie uma imagem JPG, PNG, WebP ou AVIF de até 8 MB.' });
   try {
     const input = sharp(req.file.buffer, { limitInputPixels: 40_000_000, animated: false });
@@ -106,14 +118,18 @@ async function readShell(req) {
  return vite ? vite.transformIndexHtml(req.originalUrl,html) : html;
 }
 function privatePageHeaders(res){
- res.set({'X-Robots-Tag':'noindex, nofollow','Cache-Control':'private, no-store'});
+ res.set({'X-Robots-Tag':'noindex, nofollow','Cache-Control':'private, no-store','Referrer-Policy':'no-referrer'});
 }
 async function missingPage(req,res) {
  privatePageHeaders(res);
  return res.status(404).type('html').send(notFoundDocument(await readShell(req)));
 }
-app.get(['/admin','/admin/*rest'],missingPage);
-app.get(SITE_ADMIN_PATH,async(req,res)=>{
+const adminProcessBudget=rateLimit(requestRateLimitOptions({scope:'process',limit:REQUEST_RATE_POLICY.admin.processLimit,isVercel:false,privateResponse:true}));
+const adminClientBudget=rateLimit(requestRateLimitOptions({scope:'client',limit:REQUEST_RATE_POLICY.admin.clientLimit,isVercel:false,privateResponse:true}));
+const pageProcessBudget=rateLimit(requestRateLimitOptions({scope:'process',limit:REQUEST_RATE_POLICY.publicPage.processLimit,isVercel:false}));
+const pageClientBudget=rateLimit(requestRateLimitOptions({scope:'client',limit:REQUEST_RATE_POLICY.publicPage.clientLimit,isVercel:false}));
+app.get(['/admin','/admin/*rest'],adminProcessBudget,adminClientBudget,missingPage);
+app.get(SITE_ADMIN_PATH,adminProcessBudget,adminClientBudget,async(req,res)=>{
  if(cloudModule)return cloudModule.serveSiteAdminDocument(req,res,()=>readShell(req));
  if(!session(req))return missingPage(req,res);
  // SQLite mode only issues sessions to the configured, single site owner.
@@ -124,16 +140,16 @@ app.get(['/',...privatePages],async(req,res)=>{
  if(req.path!=='/')privatePageHeaders(res);
  return res.type('html').send(metadata(await readShell(req),req));
 });
-app.get('/:username',async(req,res)=>{
+app.get('/:username',pageProcessBudget,pageClientBudget,async(req,res)=>{
  const username=req.params.username.toLowerCase();
  const profile=cloudModule
   ? (await cloudModule.loadPublicProfile(username))?.published
   : readProfile().profile;
  if(!profile || (!cloudModule && profile.username.toLowerCase()!==username))return missingPage(req,res);
- return res.type('html').send(profileDocument(await readShell(req),profile,username,appOrigin));
+ return res.type('html').send(profileDocument(await readShell(req),profile,username,appOrigin||'https://www.dwya.lat'));
 });
-app.get('/{*rest}',missingPage);
+app.get('/{*rest}',pageProcessBudget,pageClientBudget,missingPage);
 app.use((_req,res)=>res.status(404).type('text').send('Página não encontrada.'));
-app.use((err,_req,res,_next)=>{ console.error(err.message); res.status(err instanceof multer.MulterError ? 400 : err.status || 500).json({error: err instanceof multer.MulterError ? 'Arquivo inválido ou maior que 8 MB.' : 'Não foi possível concluir a solicitação.'}); });
+app.use((err,_req,res,_next)=>{ if(!err.status||err.status>=500)console.error('security_event:api_failure'); res.status(err instanceof multer.MulterError ? 400 : Number.isInteger(err.status)&&err.status>=400&&err.status<500?err.status:500).json({error: err instanceof multer.MulterError ? 'Arquivo inválido ou maior que 8 MB.' : 'Não foi possível concluir a solicitação.'}); });
 const port = Number(process.env.PORT || 3000);
-app.listen(port,process.env.HOST || '0.0.0.0',()=>console.log(`Primordial em http://localhost:${port}`));
+app.listen(port,process.env.HOST || '127.0.0.1',()=>console.log(`Primordial em http://localhost:${port}`));

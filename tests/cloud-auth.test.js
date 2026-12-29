@@ -2,6 +2,8 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createHmac } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { initialProfile } from '../server/schema.js';
 
 const origin = 'https://www.example.test';
 const authOrigin = 'https://dwya-auth-test.invalid';
@@ -17,8 +19,8 @@ const storageObjects = new Map();
 const destructiveCalls = [];
 let tokenRequests = 0, storageRemoveStatus = 200;
 const encode = data => Buffer.from(JSON.stringify(data)).toString('base64url');
-function makeAccess(id) {
-  const segments = encode({ alg: 'HS256', typ: 'JWT' }) + '.' + encode({ sub:id, exp: Math.floor(Date.now() / 1000) + 3600 });
+function makeAccess(id,sessionId,expiresAt=Math.floor(Date.now()/1000)+3600) {
+  const segments = encode({ alg: 'HS256', typ: 'JWT' }) + '.' + encode({ sub:id, ...(sessionId?{session_id:sessionId}:{}), exp:expiresAt });
   return segments + '.' + createHmac('sha256', 'fixture-key-for-local-provider').update(segments).digest('base64url');
 }
 const mockAccess = makeAccess(ownerId);
@@ -29,10 +31,10 @@ function fixtureUser(init) {
   const token = new Headers(init?.headers).get('authorization');
   return token===`Bearer ${mockAdminAccess}` ? mockSiteAdmin : mockUser;
 }
-const previous = Object.fromEntries(['APP_ORIGIN', 'NODE_ENV', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'SESSION_COOKIE_KEY', 'SUPABASE_SECRET_KEY', 'ENABLE_PUBLIC_SIGNUP', 'SITE_ADMIN_IDS'].map(key => [key, process.env[key]]));
+const previous = Object.fromEntries(['APP_ORIGIN', 'NODE_ENV', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'SESSION_COOKIE_KEY', 'SUPABASE_SECRET_KEY', 'ENABLE_PUBLIC_SIGNUP', 'SITE_ADMIN_IDS','VERCEL'].map(key => [key, process.env[key]]));
 
 before(async () => {
-  Object.assign(process.env, { SUPABASE_SECRET_KEY:'test-service-key', ENABLE_PUBLIC_SIGNUP:'true', SITE_ADMIN_IDS:siteAdminId, APP_ORIGIN: origin, NODE_ENV: 'production', SUPABASE_URL: authOrigin, SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key', SESSION_COOKIE_KEY: Buffer.alloc(32, 11).toString('base64url') });
+  Object.assign(process.env, { VERCEL:'1', SUPABASE_SECRET_KEY:'test-service-key', ENABLE_PUBLIC_SIGNUP:'true', SITE_ADMIN_IDS:siteAdminId, APP_ORIGIN: origin, NODE_ENV: 'production', SUPABASE_URL: authOrigin, SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key', SESSION_COOKIE_KEY: Buffer.alloc(32, 11).toString('base64url') });
   globalThis.fetch = async (input, init) => {
     const target = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
     assert.equal(target.origin, authOrigin, 'The provider client must not contact any real service');
@@ -101,7 +103,7 @@ before(async () => {
       if (target.searchParams.has('username')) {
         assert.equal(target.searchParams.get('select'),'published,updated_at');
         const found=target.searchParams.get('username')==='eq.public-admin';
-        return Response.json(found?[{published:{name:'Admin & autor',seo:{title:'Site',description:'Descrição'}},updated_at:'2026-01-02T00:00:00Z'}]:[]);
+        return Response.json(found?[{published:{...structuredClone(initialProfile),name:'Admin & autor',username:'public-admin',seo:{title:'Site',description:'Descrição',image:''}},updated_at:'2026-01-02T00:00:00Z'}]:[]);
       }
       const user=fixtureUser(init);
       assert.equal(target.searchParams.get('owner_id'),`eq.${user.id}`);
@@ -123,7 +125,7 @@ before(async () => {
   const {createNotFoundHandler} = await import('../api/not-found.js');
   const {default:express} = await import('express');
   const integration = express();
-  const shell = '<html><head><!--site-meta--><title>dwya</title></head><body><div id="root"></div></body></html>';
+  const shell = await readFile('index.html','utf8');
   integration.use('/api/page',createPageHandler(async()=>shell));
   integration.use('/api/admin-page',createAdminPageHandler(async()=>shell));
   integration.use('/api/not-found',createNotFoundHandler(async()=>shell));
@@ -228,8 +230,8 @@ test('registration checks the name and returns acceptance without issuing sessio
   assert.deepEqual(registeredDraft.links,[]);
 });
 
-const registerName = (username, password = 'aB3!eF7?') => realFetch(url+'/api/auth/register',{
-  method:'POST', headers:{Origin:origin,'Content-Type':'application/json'},
+const registerName = (username, password = 'aB3!eF7?',address='192.0.2.10') => realFetch(url+'/api/auth/register',{
+  method:'POST', headers:{Origin:origin,'Content-Type':'application/json','x-vercel-forwarded-for':address},
   body:JSON.stringify({username,email:'newuser@example.test',password}),
 });
 
@@ -239,7 +241,7 @@ test('registration validates the new bounds before contacting the provider',asyn
   assert.equal((await registerName('x'.repeat(15))).status,400);
   assert.equal(calls,previousCalls);
   for(const username of ['x','x2','x2b','x'.repeat(14)]){
-    const response=await registerName(username);
+    const response=await registerName(username,'aB3!eF7?','192.0.2.13');
     assert.equal(response.status,202);
     assert.equal(registeredDraft.username,username);
   }
@@ -248,7 +250,7 @@ test('registration validates the new bounds before contacting the provider',asyn
 test('already used usernames are rejected on every attempt before sending email',async()=>{
   const before=signupRequests;
   for(const username of ['TaKeN','taken']){
-    const response=await registerName(username);
+    const response=await registerName(username,'aB3!eF7?','192.0.2.11');
     assert.equal(response.status,409);
     assert.match((await response.json()).error,/em uso/);
   }
@@ -259,7 +261,7 @@ test('already used usernames are rejected on every attempt before sending email'
 test('a concurrent uniqueness conflict still rejects the duplicate username',async()=>{
   uniqueConflict=true;
   try{
-    const response=await registerName('competing.name');
+    const response=await registerName('competing.name','aB3!eF7?','192.0.2.12');
     assert.equal(response.status,409);
     assert.match((await response.json()).error,/em uso/);
     assert.equal(response.headers.getSetCookie().length,0);
@@ -354,6 +356,17 @@ test('authenticated users open only their own profile settings, not through lega
   assert.equal(legacy.status,404);
 });
 
+test('provider refresh cannot silently replace a verified native session ID',async()=>{
+ const {createSessionCodec}=await import('../server/session-envelope.js');
+ const prior='11111111-1111-4111-8111-111111111111',replacement='22222222-2222-4222-8222-222222222222';
+ const previousToken=makeAccess(ownerId,prior,Math.floor(Date.now()/1000)-60);
+ const seal=await createSessionCodec(process.env.SESSION_COOKIE_KEY).seal({access_token:previousToken,refresh_token:'fixture-refresh'},ownerId);
+ const Cookie='__Host-dwya-v2-access='+seal.cookies[0]+'; __Host-dwya-v2-refresh='+seal.cookies[1];
+ providerResponse=()=>Response.json({access_token:makeAccess(ownerId,replacement),refresh_token:'fixture-new-refresh',expires_in:3600,token_type:'bearer',user:mockUser});
+ const response=await realFetch(url+'/api/me',{headers:{Cookie}});
+ assert.equal(response.status,401);assert.equal(response.headers.getSetCookie().length,0);
+ providerResponse=mockSession;
+});
 test('site administrator is protected from self-deletion',async()=>{
   const admin=await fixtureBrowserSession(mockSiteAdmin);
   const settings=await profileSettings(admin.Cookie);
@@ -435,4 +448,11 @@ test('verified self-deletion clears only the caller, associated media, and both 
     assert.match(cookie,/Expires=Thu, 01 Jan 1970/);
   }
   assert.equal((await profileSettings(headers.Cookie)).status,401);
+});
+
+test('cloud signup quota cannot be bypassed with untrusted forwarding and rejects before provider',async()=>{
+ const address='192.0.2.80';const before=signupRequests;
+ for(let i=0;i<5;i++)assert.equal((await registerName('quota'+i,'aB3!eF7?',address)).status,202);
+ const denied=await realFetch(url+'/api/auth/register',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','x-vercel-forwarded-for':address,'x-forwarded-for':'192.0.2.81'},body:JSON.stringify({username:'quota6',email:'fixture@example.test',password:'aB3!eF7?'})});
+ assert.equal(denied.status,429);assert.ok(denied.headers.get('retry-after'));assert.match(denied.headers.get('cache-control'),/no-store/);assert.equal(signupRequests-before,5);
 });
