@@ -1,0 +1,50 @@
+name: Hosted stack preflight
+
+on:
+  push:
+    branches: ["ci/hosted-stack-preflight"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hosted-stack-preflight-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preflight:
+    name: Network isolation proof
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact isolated branch and scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = killxnov/dwya
+          test "$GITHUB_REF" = refs/heads/ci/hosted-stack-preflight
+          test "$GITHUB_EVENT_NAME" = push
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = a4b1ac55c8b0c54bdcabaddf9ad0fcdcb8a39b9c
+          test -z "$(git status --porcelain)"
+          python3 - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          event=json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
+          assert event['repository']['private'] is False
+          expected={'.github/workflows/hosted-stack-preflight.yml','scripts/hosted-egress-preflight.sh','vercel.json'}
+          actual=set(subprocess.check_output(['git','diff','--name-only','a4b1ac55c8b0c54bdcabaddf9ad0fcdcb8a39b9c','HEAD'],text=True).splitlines())
+          assert actual==expected
+          before=json.loads(subprocess.check_output(['git','show','a4b1ac55c8b0c54bdcabaddf9ad0fcdcb8a39b9c:vercel.json'],text=True))
+          before['git']['deploymentEnabled']['ci/hosted-stack-preflight']=False
+          assert json.loads(Path('vercel.json').read_text())==before
+          PY
+      - name: Prove disposable network controls
+        shell: bash
+        run: bash scripts/hosted-egress-preflight.sh
+        # No hosted provider, deployment, secrets, caches or artifacts.

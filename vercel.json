@@ -311,7 +311,8 @@
   "git": {
     "deploymentEnabled": {
       "ci/security-hotfix": false,
-      "ci/security-validation": false
+      "ci/security-validation": false,
+      "ci/hosted-stack-preflight": false
     }
   }
 }
