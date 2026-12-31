@@ -181,7 +181,7 @@ app.use((err,_req,res,next)=>{
  if(res.headersSent)return next(err);
  const multerError=err instanceof multer.MulterError;
  const status=multerError?(err.code==='LIMIT_FILE_SIZE'?413:400):(Number.isInteger(err.status)&&err.status>=400&&err.status<500?err.status:500);
- if(status>=500)console.error('DWYA request failed',{status});
+ if(status>=500)console.error('security_event:api_failure',{status});
  res.status(status).set('Cache-Control','no-store').json({error:status===413?'Arquivo ou requisicao excede o limite permitido.':multerError?'Arquivo invalido ou nao permitido.':'Nao foi possivel concluir a solicitacao.'});
 });
 const port = Number(process.env.PORT || 3000);

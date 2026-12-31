@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import sharp from 'sharp';
 import {optimizeUploadedImage} from '../server/image-optimizer.js';
 
@@ -34,4 +35,24 @@ test('small and alpha images remain no-upscale, icon/SEO never create variants, 
  await assert.rejects(optimizeUploadedImage(Buffer.from('<svg/>'),'banner',{variants:true}));
  await assert.rejects(optimizeUploadedImage(input,'other'));
  await assert.rejects(optimizeUploadedImage(Buffer.alloc(4*1024*1024+1),'avatar'));
+});
+
+
+test('sharing image sends SEO kind and consumes only the original media reservation',async()=>{
+ const editor=await readFile(new URL('../src/Admin.jsx',import.meta.url),'utf8');
+ // Source wiring; the browser upload itself belongs to integration testing.
+ assert.match(editor,/<UploadField label="Imagem de compartilhamento" kind="seo" value=/);
+ const width=1200,height=630,raw=Buffer.alloc(width*height*3);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const i=(y*width+x)*3;raw[i]=(x*7+y*13)%256;raw[i+1]=(x*17+y*3)%256;raw[i+2]=(x*5+y*11)%256;
+ }
+ const source=await sharp(raw,{raw:{width,height,channels:3}}).jpeg({quality:83}).toBuffer();
+ const seo=await optimizeUploadedImage(source,'seo',{variants:true});
+ const banner=await optimizeUploadedImage(source,'banner',{variants:true});
+ assert.equal(seo.original.width,width);assert.equal(seo.original.height,height);
+ assert.deepEqual(seo.alternatives,[]);
+ // Cloud reserves the original and all alternative objects, so accidental banner
+ // policy for sharing would consume additional storage/quota (not a live API test).
+ assert.equal([seo.original,...seo.alternatives].length,1);
+ assert.ok([banner.original,...banner.alternatives].length>1);
 });

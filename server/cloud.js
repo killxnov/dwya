@@ -151,7 +151,7 @@ function requireAdminMfa(req,res,next){if(req.aal!=='aal2')return res.status(403
 // Protect an administrator's personal data and published identity as well as site-wide privileges.
 function requireAdminProfileMfa(req,res,next){return isSiteAdmin(req.user)?requireAdminMfa(req,res,next):next();}
 export async function serveSiteAdminDocument(req,res,readShell){
- res.set({'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow'});
+ res.set({'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer','Permissions-Policy':PERMISSIONS_POLICY});
  const missing=async()=>res.status(404).type('html').send(notFoundDocument(await readShell()));
  // AAL1 admins may receive only the shell needed to enroll/verify MFA; the overview API is still gated.
  return verifySession(req,res,async()=>isSiteAdmin(req.user)?res.type('html').send(adminDocument(await readShell())):missing(),missing);

@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import {stagedNames,readStagedSql} from './migration-fixtures.js';
 const { PGlite: DefaultPGlite } = await import(process.env.DWYA_PGLITE_MODULE || '@electric-sql/pglite');
 
-const here = new URL('../supabase/migrations/', import.meta.url);
+
 const ids = {
  a:'11111111-1111-4111-8111-111111111111',
  b:'22222222-2222-4222-8222-222222222222',
@@ -43,8 +43,8 @@ test('Supabase hardening: isolated synthetic role, namespace, media, quota and s
  create function storage.foldername(name text) returns text[] language sql stable as $$
   select (string_to_array(name,'/'))[1:cardinality(string_to_array(name,'/'))-1] $$;
  `);
- for(const f of readdirSync(here).filter(x=>x.endsWith('.sql')&&x<'20261226221357_security_hardening_v1.sql').sort()) {
-  await db.exec(readFileSync(new URL(f,here),'utf8'));
+ for(const f of stagedNames.filter(x=>x.endsWith('.sql')&&x<'20261226221357_security_hardening_v1.sql').sort()) {
+  await db.exec(readStagedSql(f));
  }
  async function query(sql,params=[]){return (await db.query(sql,params)).rows;}
  async function value(sql,params=[]){return Object.values((await query(sql,params))[0])[0];}
@@ -60,9 +60,9 @@ test('Supabase hardening: isolated synthetic role, namespace, media, quota and s
  await seed(ids.a,'a@example.invalid',proofA);
  await as('service_role'); assert.equal(await value('select public.dwya_initialize_account($1,$2,$3,$4,$5::jsonb)',[ids.a,'alice','a@example.invalid',proofA,JSON.stringify(draft('alice'))]),true);
  await as('authenticated',ids.a); await value('select public.publish_profile()');
- const migration=readdirSync(here).find(x=>x.endsWith('security_hardening_v1.sql')); assert(migration);
- await as(); await db.exec(readFileSync(new URL(migration,here),'utf8'));
- for(const f of readdirSync(here).filter(x=>x.endsWith('.sql')&&x>migration&&!x.endsWith('_signup_terms_acceptance.sql')).sort())await db.exec(readFileSync(new URL(f,here),'utf8'));
+ const migration=stagedNames.find(x=>x.endsWith('security_hardening_v1.sql')); assert(migration);
+ await as(); await db.exec(readStagedSql(migration));
+ for(const f of stagedNames.filter(x=>x.endsWith('.sql')&&x>migration&&!x.endsWith('_signup_terms_acceptance.sql')).sort())await db.exec(readStagedSql(f));
  await t.test('default ACL denies new anonymous/authenticated table access; app tables and RPCs server-only',async()=>{
   await as(); await db.exec('create table public.hardening_test_fixture(id integer)');
   for(const role of ['anon','authenticated','service_role']){
@@ -352,7 +352,7 @@ await t.test('admin MFA validates native session, verified owned TOTP and cutoff
   assert.equal(await value('select count(*)::int from public.profile_drafts where owner_id=$1',[ids.a]),0);
  });
  await t.test('versioned terms gate and owner-bound acceptance, default closed and no legacy fabrication',async()=>{
-  await as();await db.exec(readFileSync(new URL('20261230190000_signup_terms_acceptance.sql',here),'utf8'));
+  await as();await db.exec(readStagedSql('20261230190000_signup_terms_acceptance.sql'));
   const version='synthetic-v1',hash='f'.repeat(64),proof='a1'.repeat(32),owner='e6a7f631-018a-4e55-9a4e-291cf0d82022',email='terms@example.invalid',username='termfixture';
   const args=[email,username,proof,version,hash];
   await as('service_role');assert.equal(await value('select public.dwya_signup_terms()'),null);

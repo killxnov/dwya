@@ -1,0 +1,29 @@
+{
+  "combined": {
+    "baseSha256": "ab8278b8d9746fcaefa1c3b6c32ca66a5bf7f069437fb001076c297b3395d202",
+    "filename": "20261231031142_security_release_atomic.sql",
+    "removedTopLevelDelimiters": 14,
+    "sha256": "c1e3d8d9b02bae976b651b6b17ca8d33a5467e851a0e9c75d2e7241cb8e64552",
+    "transformation": "move_canonical_lock_into_guard_do_v1"
+  },
+  "historical": {
+    "20261218024136_profile_pages.sql": "1819c6d8fb559d5d5206206c509d1f57edc2801b146e24299ac5837807ff034f",
+    "20261218183250_reserve_auth_page_usernames.sql": "db252a77fd4d0d810fb0caef701dddf2678a7bdb84eb76bb55e663f003241e34",
+    "20261218190754_user_registration.sql": "98ec0bc6d71371d2205d3d02497786a026397ffb0f2d80e4b21f43cf18f9da3d",
+    "20261218193405_reserve_profile_settings_routes.sql": "897252d958ed89d5507f85dfe4508ac1151efb0bf85834db2a3ae1246be9f443",
+    "20261221002236_username_format.sql": "ea611439fa0e216e5d9328e5c3f4ab886b25a0eb06950d2a3eefda3532ed53a4",
+    "20261223160213_reserve_crawler_routes.sql": "5a2c6a1bde137738be36ea5ce8858e83c5aa471d4a8e97d4637f27b27e5b44e8"
+  },
+  "sourceCommit": "27fe0a18c77b2b4f27d8ee3e840bbfdd5a0f7a5b",
+  "sourceTree": "c0f94a78ff4f97eacf3b4cf451f99e68dcccb9f1",
+  "stages": {
+    "20261226221357_security_hardening_v1.sql": "5f9df8846ef20aff3fe74bc5635de9942d032f2db1aaa208b80e84c93b02a457",
+    "20261227234717_responsive_media.sql": "80f9ff1e177648fb20e1fd3417d98e860e995ff1d7c0e3ae3377c92568721a44",
+    "20261229235000_deletion_only_sessions.sql": "313e06f6aa1c15ca49b2b7cbcfaa181aa7152f04f6040ae1f5f0507470f4883c",
+    "20261230150000_moderation_generic_v1.sql": "92a8a683ccc1ef75f403ecadc250b2a46dc20579b854b66840007a9a6830bcc8",
+    "20261230150100_moderation_priority_v2.sql": "a8bd69c0f46158ad3c309215cc61e4eea256e3155cbdabba1ccbc30f8cf5be06",
+    "20261230150200_report_reference_generic_v2.sql": "7550a5ef034d72b2527fb181d8ca2003df0df54bdfee2560b315d49bd4c59cb6",
+    "20261230190000_signup_terms_acceptance.sql": "8337ecd6b25b56759b8c1de7d1afc9e545befddfc47b620f97d955ece4bc6c7c",
+    "20261230200000_sync_published_username.sql": "6b6c10b8741d78f8ef6ebc9085978cea525e00a8e231f3d975fc157b117ffb24"
+  }
+}

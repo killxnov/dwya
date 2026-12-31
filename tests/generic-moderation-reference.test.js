@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import {stagedNames,readStagedSql} from './migration-fixtures.js';
 const { PGlite: DefaultPGlite } = await import(process.env.DWYA_PGLITE_MODULE || '@electric-sql/pglite');
 
-const here = new URL('../supabase/migrations/', import.meta.url);
+
 const ids = {
  a:'11111111-1111-4111-8111-111111111111',
  b:'22222222-2222-4222-8222-222222222222',
@@ -43,8 +43,8 @@ test('DWYA generic moderation and publication reference: pre-age isolated synthe
  create function storage.foldername(name text) returns text[] language sql stable as $$
   select (string_to_array(name,'/'))[1:cardinality(string_to_array(name,'/'))-1] $$;
  `);
- for(const f of readdirSync(here).filter(x=>x.endsWith('.sql')&&x<'20261226221357_security_hardening_v1.sql').sort()) {
-  await db.exec(readFileSync(new URL(f,here),'utf8'));
+ for(const f of stagedNames.filter(x=>x.endsWith('.sql')&&x<'20261226221357_security_hardening_v1.sql').sort()) {
+  await db.exec(readStagedSql(f));
  }
  async function query(sql,params=[]){return (await db.query(sql,params)).rows;}
  async function value(sql,params=[]){return Object.values((await query(sql,params))[0])[0];}
@@ -64,9 +64,9 @@ test('DWYA generic moderation and publication reference: pre-age isolated synthe
  await seed(legacySafety,'legacy@example.invalid',legacyProof);await as('service_role');
  assert.equal(await value('select public.dwya_initialize_account($1,$2,$3,$4,$5::jsonb)',[legacySafety,'legacyreview','legacy@example.invalid',legacyProof,JSON.stringify(draft('legacyreview'))]),true);
  await as('authenticated',legacySafety);await value('select public.publish_profile()');
- const migration=readdirSync(here).find(x=>x.endsWith('security_hardening_v1.sql')); assert(migration);
- await as(); await db.exec(readFileSync(new URL(migration,here),'utf8'));
- for(const f of readdirSync(here).filter(x=>x.endsWith('.sql')&&x>migration).sort())await db.exec(readFileSync(new URL(f,here),'utf8'));
+ const migration=stagedNames.find(x=>x.endsWith('security_hardening_v1.sql')); assert(migration);
+ await as(); await db.exec(readStagedSql(migration));
+ for(const f of stagedNames.filter(x=>x.endsWith('.sql')&&x>migration).sort())await db.exec(readStagedSql(f));
 
 
 

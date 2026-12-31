@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import {stagedNames,readStagedSql} from './migration-fixtures.js';
 const { PGlite: DefaultPGlite } = await import(process.env.DWYA_PGLITE_MODULE || '@electric-sql/pglite');
 
-const here = new URL('../supabase/migrations/', import.meta.url);
+
 const ids = {
  a:'11111111-1111-4111-8111-111111111111',
  b:'22222222-2222-4222-8222-222222222222',
@@ -43,8 +43,8 @@ test('DWYA canonical published username reconciliation (synthetic SQL)',async(t)
  create function storage.foldername(name text) returns text[] language sql stable as $$
   select (string_to_array(name,'/'))[1:cardinality(string_to_array(name,'/'))-1] $$;
  `);
- for(const f of readdirSync(here).filter(x=>x.endsWith('.sql')&&x<'20261226221357_security_hardening_v1.sql').sort()) {
-  await db.exec(readFileSync(new URL(f,here),'utf8'));
+ for(const f of stagedNames.filter(x=>x.endsWith('.sql')&&x<'20261226221357_security_hardening_v1.sql').sort()) {
+  await db.exec(readStagedSql(f));
  }
  async function query(sql,params=[]){return (await db.query(sql,params)).rows;}
  async function value(sql,params=[]){return Object.values((await query(sql,params))[0])[0];}
@@ -74,10 +74,10 @@ test('DWYA canonical published username reconciliation (synthetic SQL)',async(t)
 
  const newMigration='20261230200000_sync_published_username.sql';
  await as();
- for(const f of readdirSync(here).filter(x=>x.endsWith('.sql')&&x>='20261226221357_security_hardening_v1.sql'&&x<newMigration).sort()) {
-  await db.exec(readFileSync(new URL(f,here),'utf8'));
+ for(const f of stagedNames.filter(x=>x.endsWith('.sql')&&x>='20261226221357_security_hardening_v1.sql'&&x<newMigration).sort()) {
+  await db.exec(readStagedSql(f));
  }
- const migrationSql=readFileSync(new URL(newMigration,here),'utf8');
+ const migrationSql=readStagedSql(newMigration);
  const login=name=>value('select public.dwya_login_email($1)',[name]);
  const account=id=>value('select username from dwya_identity.accounts where owner_id=$1',[id]);
  const claims=id=>value('select array_agg(username order by username) from dwya_identity.name_claims where owner_id=$1',[id]);

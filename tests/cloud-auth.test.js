@@ -32,8 +32,8 @@ const reportFixtureVersion='11111111-2222-4333-8444-555555555555', reportFixture
 const reportReferenceCalls=[];
 let tokenRequests = 0, storageRemoveStatus = 200, otpRecoveryUser=mockUser, recoveryUpdates=0;
 const encode = data => Buffer.from(JSON.stringify(data)).toString('base64url');
-function makeAccess(id,aal='aal1') {
-  const segments = encode({ alg: 'HS256', typ: 'JWT' }) + '.' + encode({ sub:id, aal, session_id:id===siteAdminId?adminProviderSid:ownerProviderSid, exp: Math.floor(Date.now() / 1000) + 3600 });
+function makeAccess(id,aal='aal1',nativeSid=id===siteAdminId?adminProviderSid:ownerProviderSid,expiresAt=Math.floor(Date.now()/1000)+3600) {
+  const segments = encode({ alg: 'HS256', typ: 'JWT' }) + '.' + encode({ sub:id, aal, session_id:nativeSid, exp:expiresAt });
   return segments + '.' + createHmac('sha256', 'fixture-key-for-local-provider').update(segments).digest('base64url');
 }
 const mockAccess = makeAccess(ownerId);
@@ -315,6 +315,23 @@ test('cloud logout revokes only the current session and removes cookies before r
   }
 });
 
+test('provider refresh cannot silently replace a verified native session ID',async()=>{
+ const {createSessionCodec}=await import('../server/session-envelope.js');
+ const replacement='33333333-3333-4333-8333-333333333333';
+ const prior=makeAccess(ownerId,'aal1',ownerProviderSid,Math.floor(Date.now()/1000)-60);
+ const sealed=await createSessionCodec(process.env.SESSION_COOKIE_KEY).seal({access_token:prior,refresh_token:'fixture-refresh'},ownerId);
+ sessions.set(sealed.sid,ownerId);
+ const Cookie='__Host-dwya-v3-access='+sealed.cookies[0]+'; __Host-dwya-v3-refresh='+sealed.cookies[1];
+ providerResponse=()=>Response.json({access_token:makeAccess(ownerId,'aal1',replacement),refresh_token:'fixture-replacement-refresh',expires_in:3600,token_type:'bearer',user:mockUser});
+ try{
+  const before=tokenRequests;
+  const response=await realFetch(url+'/api/me',{headers:{Cookie}});
+  assert.equal(response.status,401);assert.equal(tokenRequests,before+1);
+  assert.equal(response.headers.getSetCookie().length,2);
+  for(const cookie of response.headers.getSetCookie())assert.match(cookie,/^__Host-dwya-v3-(access|refresh)=;/);
+ }finally{sessions.delete(sealed.sid);providerResponse=mockSession;}
+});
+
 const registerName=(username,password='aB3!eF7? secure phrase',extras={})=>realFetch(url+'/api/auth/register',{
  method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
  body:JSON.stringify({username,email:'newuser@example.test',password,passwordConfirmation:password,termsAccepted:true,termsVersion:'synthetic-v1',...extras})
@@ -400,6 +417,8 @@ test('the Vercel admin page function protects visitors and users but serves the 
    assert.equal(response.headers.get('location'),null);
    assert.match(response.headers.get('cache-control'),/no-store/);
    assert.match(response.headers.get('x-robots-tag'),/noindex/);
+   assert.equal(response.headers.get('referrer-policy'),'no-referrer');
+   assert.equal(response.headers.get('permissions-policy'),'camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=(), browsing-topics=()');
    const text=await response.text();
    if(status===404)assert.match(text,/data-dwya-page="not-found"/);
    else assert.match(text,/<title>Administração do site \| dwya<\/title>/);
