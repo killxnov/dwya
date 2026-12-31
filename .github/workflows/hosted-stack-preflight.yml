@@ -30,9 +30,11 @@ jobs:
           test "$GITHUB_REF" = refs/heads/ci/hosted-stack-preflight
           test "$GITHUB_EVENT_NAME" = push
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = a4b1ac55c8b0c54bdcabaddf9ad0fcdcb8a39b9c
+          test "$(git rev-parse HEAD^)" = dec21688bed3052559a7c3c67fa4cd5f8862680f
+          test "$(git rev-parse HEAD^^)" = a4b1ac55c8b0c54bdcabaddf9ad0fcdcb8a39b9c
+          test "$(git rev-list --parents -n1 HEAD | wc -w)" = 2
           test -z "$(git status --porcelain)"
-          python3 - <<'PY'
+          python3 -I - <<'PY'
           import json, os, subprocess
           from pathlib import Path
           event=json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
