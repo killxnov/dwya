@@ -1,13 +1,12 @@
 import express from 'express';
-import { rateLimit } from 'express-rate-limit';
-import { requestRateLimitOptions, REQUEST_RATE_POLICY } from '../server/request-rate-limits.js';
+import { createPublicPageBudget } from '../server/request-rate-limits.js';
 import { loadPublicProfile } from '../server/cloud.js';
-import { notFoundDocument, profileDocument, readBuiltPage } from '../server/page-shell.js';
+import { notFoundDocument, profileDocument, readBuiltPage, CANONICAL_SITE_ORIGIN } from '../server/page-shell.js';
 
-export function createPageHandler(readShell = readBuiltPage) {
-  const app=express();app.disable('x-powered-by');
-  app.use(rateLimit(requestRateLimitOptions({scope:'process',limit:REQUEST_RATE_POLICY.publicPage.processLimit})));
-  app.use(rateLimit(requestRateLimitOptions({scope:'client',limit:REQUEST_RATE_POLICY.publicPage.clientLimit})));
+export function createPageHandler(readShell = readBuiltPage, budget = createPublicPageBudget()) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(...budget);
   app.use(async function profilePage(req,res) {
     res.setHeader('Cache-Control', 'private, no-store');
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -25,8 +24,8 @@ export function createPageHandler(readShell = readBuiltPage) {
       if (!row) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
       if (req.method === 'HEAD') return res.end();
       const html = await readShell();
-      const origin = process.env.APP_ORIGIN || 'https://www.dwya.lat';
-      return res.end(row ? profileDocument(html, row.published, username, origin) : notFoundDocument(html));
+      const origin = process.env.APP_ORIGIN || CANONICAL_SITE_ORIGIN;
+      return res.end(row ? profileDocument(html, row.published, username, origin, row.mediaVariants) : notFoundDocument(html));
     } catch {
       res.statusCode = 503;
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { safeImagePath, safeLinkUrl, linkDestination, safeSocialIcon } from '../src/profile-safety.js';
 import { getProfileTheme } from '../src/profile-theme.js';
 import { getProfileButtonFinish } from '../src/profile-button-finish.js';
-
+import { publicImageResponsiveAttributes } from '../src/profile-media.js';
 
 export const readBuiltPage = () => readFile(path.join(process.cwd(), 'dist/index.html'), 'utf8');
 
@@ -54,7 +54,12 @@ const publicImage = value => safeImagePath(value, false);
 const roundIcons = new Set(['instagram', 'github', 'linkedin', 'youtube', 'twitter', 'dribbble', 'figma', 'music', 'twitch', 'discord', 'spotify', 'applemusic']);
 const number = (value, fallback, min, max) => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? value : fallback;
 
-function publicProfileFallback(profile, username, name) {
+function responsiveHtml(profile, variants, image, kind) {
+  const {srcSet,sizes}=publicImageResponsiveAttributes(profile,variants,image,kind);
+  return srcSet ? ' srcset="' + escapeHtml(srcSet) + '" sizes="' + escapeHtml(sizes) + '"' : '';
+}
+
+function publicProfileFallback(profile, username, name, mediaVariants) {
   // This is the same public projection used by the interactive profile. Never use drafts.
   const a = profile.appearance || {};
   const { mode, background, canvas } = getProfileTheme(a);
@@ -67,7 +72,7 @@ function publicProfileFallback(profile, username, name) {
   const avatar = publicImage(profile.avatar);
   const banner = publicImage(a.banner);
   const initials = name.split(' ').map(part => part[0]).slice(0, 2).join('');
-  const portrait = avatar ? '<img class="avatar" itemprop="image" width="100" height="100" alt="Foto de ' + escapeHtml(name) + '" src="' + escapeHtml(avatar) + '"' + ' fetchpriority="high">' : '<div class="avatar avatar-fallback">' + escapeHtml(initials) + '</div>';
+  const portrait = avatar ? '<img class="avatar" itemprop="image" width="100" height="100" alt="Foto de ' + escapeHtml(name) + '" src="' + escapeHtml(avatar) + '"' + responsiveHtml(profile, mediaVariants, avatar, 'avatar') + ' fetchpriority="high">' : '<div class="avatar avatar-fallback">' + escapeHtml(initials) + '</div>';
   const links = (Array.isArray(profile.links) ? profile.links : []).slice(0, 30).filter(link => link?.visible === true).map(link => {
     const url = safeLinkUrl(link.url);
     if (!url) return '';
@@ -83,17 +88,17 @@ function publicProfileFallback(profile, username, name) {
   }).join('');
   return '<div class="profile-page" data-theme="' + mode + '" data-profile-surface="' + finish + '" style="' + escapeHtml(variables) + '">'
     + '<a class="skip-link" href="#profile-content">Pular para o conteúdo</a><div class="landscape" aria-hidden="true">'
-    + (banner ? '<img src="' + escapeHtml(banner) + '"' + ' alt="" fetchpriority="high">' : '') + '<div class="landscape-shade"></div></div>'
+    + (banner ? '<img src="' + escapeHtml(banner) + '"' + responsiveHtml(profile, mediaVariants, banner, 'banner') + ' alt="" fetchpriority="high">' : '') + '<div class="landscape-shade"></div></div>'
     + '<header class="corner-nav" data-align="start"><a class="corner-nav-link" href="/">Home</a></header><div class="site-header" aria-hidden="true"></div>'
     + '<main id="profile-content" class="profile-content" itemscope itemtype="https://schema.org/ProfilePage"><section class="identity" aria-labelledby="profile-name" itemprop="mainEntity" itemscope itemtype="https://schema.org/Person">'
     + '<div class="avatar-wrap">' + portrait + '</div><div class="profile-handle" itemprop="alternateName">@' + escapeHtml(username) + '</div><h1 id="profile-name"><span itemprop="name">' + escapeHtml(name) + '</span><span class="name-period">.</span></h1>'
     + '<p class="profile-role">' + escapeHtml(profile.role) + '</p><p class="bio" itemprop="description">' + escapeHtml(profile.bio) + '</p><div class="profile-details">'
     + (profile.location ? '<span>' + escapeHtml(profile.location) + '</span>' : '') + (profile.location && profile.available ? '<i></i>' : '') + (profile.available ? '<span><b class="status-dot"></b>' + escapeHtml(profile.availability) + '</span>' : '')
     + '</div></section><section class="connections" aria-label="Redes sociais e links"><div class="links-grid profile-link-grid">' + links + '</div>'
-    + (links ? '' : '<p class="empty-links">Novas conexões em breve.</p>') + '</section></main></div>';
+    + (links ? '' : '<p class="empty-links">Novas conexões em breve.</p>') + '</section><nav class="profile-legal-links" aria-label="Ajuda e segurança"><a href="/ajuda/denunciar?perfil=' + escapeHtml(encodeURIComponent(username)) + '">Denunciar perfil</a></nav></main></div>';
 }
 
-export function profileDocument(html, profile, username, origin) {
+export function profileDocument(html, profile, username, origin, mediaVariants) {
   const seo = profile.seo || {};
   const name = String(profile.name || seo.title || 'dwya');
   const title = String(seo.title || name).trim() || name;
@@ -109,6 +114,6 @@ export function profileDocument(html, profile, username, origin) {
     + (url ? '<meta property="og:url" content="' + headed(url) + '"><link rel="canonical" href="' + headed(url) + '">' : '')
     + '<meta name="twitter:card" content="' + (publicImage(seo.image) && imageUrl ? 'summary_large_image' : 'summary') + '"><meta name="twitter:title" content="' + headed(title) + '"><meta name="twitter:description" content="' + headed(description) + '">'
     + (imageUrl ? '<meta property="og:image" content="' + headed(imageUrl) + '"><meta property="og:image:alt" content="' + headed(name) + '"><meta name="twitter:image" content="' + headed(imageUrl) + '">' : '');
-  return metadata(html, name, tags, publicProfileFallback(profile, username, name))
+  return metadata(html, name, tags, publicProfileFallback(profile, username, name, mediaVariants))
     .replace('<div id="root">', '<div id="root" data-dwya-ssr-profile>');
 }

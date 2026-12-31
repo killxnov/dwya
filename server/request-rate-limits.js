@@ -1,15 +1,10 @@
 import { rateLimit } from 'express-rate-limit';
-import { ipKeyGenerator } from 'express-rate-limit';
-import { isIP } from 'node:net';
-export function requestAddress(req,isVercel){
- const candidate=isVercel?req.get('x-vercel-forwarded-for'):req.socket?.remoteAddress;
- if(typeof candidate!=='string'||!isIP(candidate))return 'unidentified';
- try{return ipKeyGenerator(candidate,64);}catch{return 'unidentified';}
-}
+import { requestAddress } from './security-controls.js';
+export { requestAddress };
 
 // In-memory ingress budgets are intentionally per process, not distributed:
 // deployment workers can start fresh. They complement (never replace) the
-// provider-side rate limits. They do not enforce distributed or account quotas.
+// persistent identity/action quotas and provider-side edge protections.
 export const REQUEST_RATE_POLICY = Object.freeze({
   api: Object.freeze({ clientLimit: 600, processLimit: 3000, privateResponse: true }),
   admin: Object.freeze({ clientLimit: 60, processLimit: 600, privateResponse: true }),

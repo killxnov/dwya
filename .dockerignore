@@ -7,3 +7,36 @@ data
 test-results
 playwright-report
 tests
+
+# Never send local secrets, CI artifacts or backups to Docker context
+.ci-artifacts
+coverage
+.vercel
+backups
+.npmrc
+.netrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite
+*.sqlite3
+*.db
+*.sql.gz
+*.log
+.github
+
+# Nested private files must also stay outside the Docker build context
+**/.env
+**/.env.*
+**/.npmrc
+**/.netrc
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.sqlite
+**/*.sqlite3
+**/*.db
+**/*.sql.gz
+**/*.log

@@ -1,0 +1,20 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import { SignJWT } from 'jose';
+import {createDeletionSessionCodec} from '../server/deletion-session.js';
+import {createSessionCodec} from '../server/session-envelope.js';
+const master=Buffer.alloc(32,7).toString('base64url'),owner='11111111-1111-4111-8111-111111111111',native='22222222-2222-4222-8222-222222222222';
+const access=async(exp=Date.now()/1000+600)=>new SignJWT({session_id:native}).setProtectedHeader({alg:'HS256'}).setSubject(owner).setIssuedAt().setExpirationTime(Math.floor(exp)).sign(new Uint8Array(32).fill(1));
+test('deletion purpose sealed, CSRF and owner SID bound, no refresh, at most five minutes',async()=>{
+ const codec=createDeletionSessionCodec(master),token=await access(),sealed=await codec.seal(token,owner,native),opened=await codec.open(sealed.cookie);
+ assert.equal(opened.sub,owner);assert.equal(opened.providerSid,native);assert.equal(opened.csrf,sealed.csrf);assert.equal(opened.access,token);assert.equal(sealed.maxAge,300000);
+ assert.equal(Object.hasOwn(opened,'refresh'),false);
+ const other=await codec.seal(token,owner,native);assert.notEqual(sealed.csrf,other.csrf);
+ const damaged=sealed.cookie.slice(0,-10)+'__________';assert.equal(await codec.open(damaged),null);
+ assert.equal(await createDeletionSessionCodec(Buffer.alloc(32,8).toString('base64url')).open(sealed.cookie),null);
+ assert.equal(await createSessionCodec(master).open([sealed.cookie,sealed.cookie]),null);
+ const normal=await createSessionCodec(master).seal({access_token:token,refresh_token:'fixture-only'},owner);
+ assert.equal(await codec.open(normal.cookies[0]),null);
+ await assert.rejects(codec.seal(token,native,owner));
+ await assert.rejects(codec.seal(await access(Date.now()/1000-60),owner,native));
+});

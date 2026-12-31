@@ -8,3 +8,22 @@ test-results/
 playwright-report/
 *.log
 supabase/.temp/
+
+# Local CI, backup and sensitive files (never commit)
+.ci-artifacts/
+coverage/
+.vercel/
+backups/
+.npmrc
+.netrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.sqlite
+*.sqlite3
+*.db
+*.sql.gz
+
+# Approved local legal attestation is never versioned
+docs/legal-release.json

@@ -4,20 +4,21 @@ import CornerNav from './CornerNav';
 import HomeGlow from './HomeGlow';
 import './auth-forms.css';
 
-export function AuthShell({ title, description, children, footer }) {
+export function AuthShell({ title, description, children, footer, variant }) {
   return (
-    <div className="auth-screen" data-theme="dark">
+    <div className={variant==='report'?'auth-screen auth-screen--report':'auth-screen'} data-theme="dark">
       <HomeGlow/>
       <CornerNav href="/">Início</CornerNav>
       <main className="auth-panel" aria-labelledby="auth-title">
         <div className="auth-card">
           <header className="auth-heading">
-            <h1 id="auth-title">{title}</h1>
+            <h1 id="auth-title" tabIndex={variant==='report'?-1:undefined}>{title}</h1>
             {description && <p>{description}</p>}
           </header>
           {children}
         </div>
         {footer && <p className="auth-footer">{footer}</p>}
+        {variant!=='report'&&<nav className="auth-legal-links" aria-label="Documentos legais"><a href="/privacidade">Privacidade</a><a href="/termos">Termos</a></nav>}
       </main>
     </div>
   );
@@ -73,26 +74,26 @@ export function AuthLoading({ title, message }) {
   </AuthShell>;
 }
 
-export function AuthPassword({ minLength, autoComplete, disabled, warning }) {
+export function AuthPassword({ minLength, autoComplete, disabled, warning, label='Senha', name='password', visibilityLabel='senha' }) {
   const [visible, setVisible] = useState(false);
   return (
     <div className="auth-field">
-      <label htmlFor="auth-password">Senha</label>
+      <label htmlFor={`auth-${name}`}>{label}</label>
       <div className="auth-password">
-        <input id="auth-password" name="password" type={visible ? 'text' : 'password'} autoComplete={autoComplete}
-          minLength={minLength} maxLength={256} required disabled={disabled} {...warningAttributes('password', warning)} />
+        <input id={`auth-${name}`} name={name} type={visible ? 'text' : 'password'} autoComplete={autoComplete}
+          minLength={minLength} maxLength={256} required disabled={disabled} {...warningAttributes(name, warning)} />
         <button type="button" onClick={() => setVisible(value => !value)}
-          aria-label={visible ? 'Ocultar senha' : 'Mostrar senha'} disabled={disabled}>
+          aria-label={(visible ? 'Ocultar ' : 'Mostrar ') + visibilityLabel} disabled={disabled}>
           {visible ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
         </button>
       </div>
-      <AuthFieldWarning field="password" message={warning} />
+      <AuthFieldWarning field={name} message={warning} />
     </div>
   );
 }
 
-export function AuthSubmit({ busy, pendingLabel, children }) {
-  return <button className="auth-submit" type="submit" disabled={busy}>
+export function AuthSubmit({ busy, disabled=false, pendingLabel, children }) {
+  return <button className="auth-submit" type="submit" disabled={busy||disabled}>
     <span>{busy ? pendingLabel : children}</span>
     {busy ? <Loader2 className="auth-progress-icon" size={16} aria-hidden="true" /> : <ArrowRight size={17} aria-hidden="true" />}
   </button>;

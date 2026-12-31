@@ -10,14 +10,13 @@
   isolation: isolate;
   overflow: clip;
 }
-.auth-screen > .home-glow { opacity: .58; }
 .auth-panel { width: min(100%, 29rem); }
 .auth-card {
   padding: clamp(1.4rem, 6vw, 2.5rem);
-  border: 1px solid #ffffff20;
+  border: 0;
   border-radius: 1.5rem;
   background: linear-gradient(150deg, #19191b, #101011 62%);
-  box-shadow: 0 25px 80px #0007, inset 0 1px #ffffff0b;
+  box-shadow: 0 25px 80px #0007;
 }
 .auth-heading { margin-bottom: 1.7rem; }
 .auth-heading h1 { font-size: clamp(1.8rem, 6vw, 2.45rem); letter-spacing: -.065em; line-height: 1.1; font-weight: 600; }
@@ -76,3 +75,24 @@
 .auth-progress-icon { flex: none; animation: auth-progress .8s linear infinite; }
 @keyframes auth-progress { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .auth-progress-icon { animation: none; } }
+
+.auth-legal-links,.auth-extra-actions {display:flex;flex-wrap:wrap;justify-content:center;gap:12px 18px;margin-top:12px;font-size:.81rem;}
+.auth-legal-links a,.auth-extra-actions button {color:#ddd;text-decoration:underline;text-underline-offset:3px;min-height:30px;display:inline-flex;align-items:center;}
+.auth-extra-actions :disabled {opacity:.72;text-decoration:none;}
+.auth-legal-links a:focus-visible,.auth-extra-actions button:focus-visible {outline:2px solid #fff;outline-offset:3px;}
+
+/* Keep the recovery target 44px while removing the redundant top margin. */
+.auth-form > .auth-recovery-link { margin-top: -.65rem; }
+.auth-recovery-link a { margin-left: 0; }
+
+/* Signup consent is a native checkbox with an independent, readable document link. */
+.auth-password-help{font-size:.79rem;color:var(--auth-muted);line-height:1.5;margin-top:-.55rem}
+.auth-screen .auth-terms-field{gap:.4rem}
+.auth-screen .auth-terms-row{display:grid;grid-template-columns:22px minmax(0,1fr);gap:.72rem;align-items:start;min-width:0;padding:.24rem 0}
+.auth-screen .auth-terms-row input[type=checkbox]{appearance:auto;accent-color:#ededed;color-scheme:dark;width:20px;height:20px;min-width:20px;min-height:20px;max-width:20px;margin:.66rem 0 0;cursor:pointer}
+.auth-terms-copy{color:var(--auth-muted);font-size:.86rem;line-height:1.5;min-width:0;display:flex;flex-wrap:wrap;align-items:center;column-gap:.45rem}
+.auth-terms-copy label,.auth-terms-copy a{display:inline-flex;align-items:center;min-height:44px;cursor:pointer}
+.auth-terms-copy a{color:#f1f1f2;text-decoration:underline;text-underline-offset:.2em;font-weight:550}
+.auth-terms-row input:focus-visible{outline:2px solid #f1f1f2;outline-offset:3px}
+.auth-terms-row input:disabled,.auth-terms-row input:disabled+div label{cursor:not-allowed}
+.auth-form[aria-busy=false]:has(input[name=termsAccepted]:not(:checked)) .auth-submit:disabled{cursor:not-allowed}

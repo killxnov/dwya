@@ -1,0 +1,8 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {ownAccountExport} from '../server/profile-export.js';
+test('export whitelists fields, rejects malformed objects and omits foreign media/metadata',()=>{
+ const id='11111111-1111-1111-1111-111111111111',other='22222222-2222-2222-2222-222222222222',file='33333333-3333-3333-3333-333333333333';
+ const sentinel='not-a-real-secret';const media='/api/profile-settings/media/'+id+'/'+file+'.webp';
+ const user={id,email:'own@example.test',password:sentinel,user_metadata:{key:sentinel}};
+ const record={draft:{name:'My profile',avatar:'/media/'+other+'/'+file+'.webp',bio:{hidden:sentinel},links:[{title:'Private own link',visible:false,href:sentinel,customIcon:media}],appearance:{banner:media,secret:sentinel},seo:{image:'/images/dwya-social.png'},unexpected:sentinel},published:null};
+ const data=JSON.parse(ownAccountExport(user,record));assert.equal(data.account.email,user.email);assert.equal(data.profile.links[0].visible,false);assert.equal(data.profile.links[0].customIcon,media);assert.equal(data.profile.appearance.banner,media);assert.equal(data.profile.seo.image,'/images/dwya-social.png');assert.equal(data.profile.avatar,undefined);assert.equal(data.profile.bio,undefined);assert(!JSON.stringify(data).includes(sentinel));assert(!JSON.stringify(data).includes(other));assert.throws(()=>ownAccountExport({...user,id:null},record));
+});

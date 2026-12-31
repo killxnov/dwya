@@ -96,7 +96,7 @@ export function reconstructPinnedRulePack(parsed, missed, expectedDigest) {
 }
 
 const SCAN_ROOTS = ['src', 'server', 'api', 'scripts', 'supabase', '.github', 'Dockerfile', 'compose.yaml', 'Caddyfile', 'vite.config.js', 'vercel.json', 'index.html'];
-const REQUIRED_PATHS = ['server/cloud.js', 'server/index.js', 'server/page-shell.js', 'server/request-rate-limits.js', 'server/security-headers.js', 'api/page.js', 'api/admin-page.js', 'src/api.js', 'src/profile-safety.js', 'scripts/ci-gate.mjs', 'scripts/assert-json-ld-hash.mjs', '.github/workflows/security.yml'];
+const REQUIRED_PATHS = ['server/cloud.js', 'server/index.js', 'server/page-shell.js', 'server/request-rate-limits.js', 'server/security-headers.js', 'api/page.js', 'api/admin-page.js', 'src/api.js', 'src/profile-safety.js', 'scripts/ci-gate.mjs', 'scripts/assert-json-ld-hash.mjs', 'scripts/backup-core.mjs', '.github/workflows/security.yml'];
 const MAX_PACK_BYTES = 5_000_000;
 
 export function assertRulePack(bytes, expectedDigest) {
@@ -202,11 +202,7 @@ export async function scanSource({ snapshot, env, diagnostics = false }) {
     }
     let report;
     try { report = JSON.parse(result.stdout); } catch { throw new Error('Semgrep returned an invalid report.'); }
-    const requiredPaths = [...REQUIRED_PATHS];
-    // Backup implementation is intentionally not part of this migration-free hotfix.
-    // Its source coverage becomes mandatory whenever that implementation exists.
-    if (existsSync(path.join(snapshot, 'scripts/backup-core.mjs'))) requiredPaths.push('scripts/backup-core.mjs');
-    const summary = validateScanReport(report, requiredPaths);
+    const summary = validateScanReport(report);
     console.log('SAST: ' + JSON.stringify({ ...summary, rules: totalRules }));
     if (summary.errors || summary.findings) {
       if (diagnostics) for (const finding of report.results.slice(0, 20)) console.error('SAST metadata: ' + safeResultDiagnostic(finding));

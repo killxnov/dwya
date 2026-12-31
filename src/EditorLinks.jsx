@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, ChevronDown, Eye, EyeOff, Plus, Trash2 } from 'luci
 import { iconLabels, iconMap, SocialIcon } from './icons';
 import SettingsSection from './SettingsSection';
 import './editor-links.css';
+import { linkDestination } from './profile-safety.js';
 
 const names = {
   instagram:'Instagram', github:'GitHub', linkedin:'LinkedIn', youtube:'YouTube', twitter:'X / Twitter',
@@ -11,12 +12,7 @@ const names = {
 };
 
 function linkAddress(value) {
-  try {
-    const url = new URL(value);
-    if (['https:','http:'].includes(url.protocol)) return url.hostname.replace(/^www\./i,'');
-    if (url.protocol === 'mailto:') return url.pathname;
-  } catch { /* Address may be incomplete while editing. */ }
-  return '';
+  return linkDestination(value);
 }
 
 function LinkRow({ link, index, total, expanded, focusAddress, autoTitle, onToggle, onRemove, updateLink, moveLink, UploadField, onUploadError, registerTrigger }) {
@@ -37,7 +33,7 @@ function LinkRow({ link, index, total, expanded, focusAddress, autoTitle, onTogg
   function changeAddress(value) {
     set('url', value);
     const derivedTitle = linkAddress(value);
-    if (autoTitle && derivedTitle) set('title', derivedTitle.slice(0,60));
+    if (derivedTitle) set('title', derivedTitle.slice(0,60));
   }
 
   function toggle() {
@@ -57,7 +53,7 @@ function LinkRow({ link, index, total, expanded, focusAddress, autoTitle, onTogg
       <div className="editor-link-summary">
         <button ref={registerTrigger} type="button" className="editor-link-expand"
           onClick={toggle} aria-expanded={expanded} aria-controls={id + '-fields'}>
-          <span className="editor-link-icon"><SocialIcon name={link.icon} custom={link.customIcon} size={19}/></span>
+          <span className="editor-link-icon"><SocialIcon name={link.icon} custom={link.customIcon} privateView size={19}/></span>
           <span className="editor-link-label"><strong>{title}</strong></span>
           <ChevronDown className="editor-link-chevron" size={16} aria-hidden="true"/>
         </button>
@@ -75,7 +71,7 @@ function LinkRow({ link, index, total, expanded, focusAddress, autoTitle, onTogg
             <input ref={addressField} type="url" inputMode="url" value={link.url} placeholder="https://" maxLength={2048}
               onChange={e => changeAddress(e.target.value)} onBlur={() => setAddressTouched(true)}
               aria-invalid={invalidAddress || undefined} aria-describedby={invalidAddress ? id + '-address-error' : undefined}/>
-            {invalidAddress && <small id={id + '-address-error'}>Use um endereço válido com http://, https:// ou mailto:.</small>}
+            {invalidAddress && <small id={id + '-address-error'}>Use HTTPS ou mailto: com um endereço de e-mail, sem credenciais ou parâmetros.</small>}
           </label>
           <div className="editor-link-icon-field" onKeyDown={event => {
             if (event.key !== 'Escape' || !pickIcon) return;
@@ -85,7 +81,7 @@ function LinkRow({ link, index, total, expanded, focusAddress, autoTitle, onTogg
             <span id={id + '-icon-label'}>Ícone</span>
             <button ref={iconTrigger} type="button" className="secondary-button editor-link-icon-trigger"
               aria-expanded={pickIcon} aria-controls={id + '-icons'} onClick={() => setPickIcon(value => !value)}>
-              <SocialIcon name={link.icon} custom={link.customIcon} size={18}/>
+              <SocialIcon name={link.icon} custom={link.customIcon} privateView size={18}/>
               {link.customIcon ? 'Ícone personalizado' : names[selectedIcon] || names.link}
               <ChevronDown size={15} aria-hidden="true"/>
             </button>
@@ -146,7 +142,7 @@ export default function EditorLinks({ links, updateLinks, updateLink, moveLink, 
     updateLinks(links.filter(link => link.id !== item.id));
   }
 
-  return <SettingsSection title="Redes e links" description="Organize, destaque ou oculte os links do seu perfil."
+  return <SettingsSection title="Redes e links" compact
     action={<button ref={addTrigger} type="button" className="secondary-button" disabled={links.length >= 30} onClick={addLink}><Plus size={16} aria-hidden="true"/>Adicionar link</button>}>
     {links.length ? <ul className="editor-link-list">
       {links.map((link,index) => <LinkRow key={link.id} link={link} index={index} total={links.length}

@@ -1,0 +1,73 @@
+.profile-report-trigger{font:inherit;color:inherit;min-height:30px;cursor:pointer}
+.profile-report-trigger:hover{text-decoration:underline;text-underline-offset:3px}
+.report-dialog{position:fixed;inset:0;margin:auto;padding:clamp(1.25rem,4vw,2rem);width:min(92vw,29rem);max-height:88dvh;overflow:auto;border:1px solid #ffffff28;border-radius:1rem;background:#171719;color:#f4f4f5;box-shadow:0 24px 84px #0008}
+.report-dialog::backdrop{background:#0009;backdrop-filter:blur(4px)}
+.report-dialog h2{font-weight:600;letter-spacing:-.035em;font-size:1.5rem;margin:0 0 .8rem}
+.report-dialog p,.report-form p,.moderation-card p{font-size:.87rem;line-height:1.5;overflow-wrap:anywhere}
+.report-form{display:grid;gap:.85rem;margin-top:1rem}
+.report-form fieldset{margin:0;padding:0;border:0;display:grid;gap:.4rem}
+.report-form legend{margin-bottom:.45rem;font-weight:600}
+.report-form label:not(.report-choice){display:grid;gap:.4rem;font-size:.9rem}
+.report-choice{display:flex;align-items:center;gap:.55rem;min-height:36px;font-size:.88rem}
+.report-choice input{appearance:auto;width:16px;height:16px;flex:none;accent-color:#ddd}
+.report-form :is(input:not([type=radio]),select,textarea){width:100%;color:inherit;border:1px solid #ffffff32;border-radius:.55rem;background:#0d0d0e;padding:.65rem;min-height:44px;font:inherit}
+.report-form a,.age-account a{text-decoration:underline;text-underline-offset:3px}
+.report-actions{display:flex;gap:.6rem;justify-content:flex-end;flex-wrap:wrap}
+.report-dialog :focus-visible{outline:2px solid #fff;outline-offset:3px}
+.age-account-form,.moderation-card,.moderation-item,.moderation-actions{display:grid;gap:.8rem}
+.moderation-item{padding:1rem 0;border-top:1px solid color-mix(in srgb,currentColor 14%,transparent)}
+.moderation-item dl{display:grid;gap:.55rem;margin:0}.moderation-item dt{font-size:.76rem;opacity:.75}.moderation-item dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap;font-size:.9rem}
+.moderation-card label{display:grid;gap:.4rem}.moderation-card :is(textarea,select,input){min-width:0;width:100%;min-height:44px}.moderation-buttons{display:flex;flex-wrap:wrap;gap:.5rem}
+.institutional-report{margin-top:0;min-width:0}
+.institutional-report .report-back-link{justify-self:center;display:inline-flex;align-items:center;min-height:44px;color:#b4b4b8;text-decoration:none}
+.institutional-report .report-back-link:hover{text-decoration:underline;text-underline-offset:3px}
+.institutional-report :is(select,textarea,input){max-width:100%;min-width:0}
+.institutional-report .report-choice{min-height:44px}
+.institutional-report .report-choice input{width:16px;height:16px;min-height:0}
+/* Report page only: native controls, compact two-column form, natural overflow. */
+.auth-screen.auth-screen--report{padding:clamp(54px,7vh,76px) 16px clamp(16px,3vh,24px)}
+.auth-screen--report .auth-panel{width:min(100%,52rem);min-width:0}
+.auth-screen--report .auth-card{padding:clamp(20px,3vw,32px)}
+.auth-screen--report .auth-heading{margin-bottom:18px}
+.auth-screen--report .auth-heading h1{font-size:clamp(1.8rem,4.2vw,2.35rem)}
+.auth-screen--report .auth-heading p{margin-top:8px}
+.auth-screen--report .institutional-report{display:grid;gap:12px;min-width:0}
+.auth-screen--report .report-columns,.auth-screen--report .report-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0}
+.auth-screen--report .report-field-group,.auth-screen--report .report-columns>label,.auth-screen--report .report-kind{min-width:0}
+.auth-screen--report .report-kind{display:block;border:0;padding:0;margin:0;min-inline-size:0}
+.auth-screen--report .report-kind legend{font-size:.9rem;line-height:1.35;margin:0 0 7px;font-weight:600}
+.auth-screen--report .report-choice{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:center;gap:10px;padding:10px 12px;min-height:48px;min-width:0;border:1px solid #ffffff20;border-radius:10px;background:#ffffff05;line-height:1.4;cursor:pointer}
+.auth-screen--report .report-choice span{min-width:0;overflow-wrap:anywhere}
+.auth-screen--report .report-choice:has(input:checked){background:#ffffff0b;border-color:#ffffff45}
+.auth-screen--report .report-choice:focus-within{outline:2px solid #bdbdc9;outline-offset:2px}
+.auth-screen--report .report-choice input[type="radio"]{appearance:auto;display:block;width:16px;height:16px;min-width:16px;min-height:16px;max-width:16px;max-height:16px;margin:0;padding:0;box-sizing:border-box;accent-color:#e4e4e4;cursor:pointer}
+.auth-screen--report .report-form textarea{min-height:72px;resize:vertical}
+.auth-screen--report .report-form p{margin:0;color:#d2d2d7;font-size:.87rem;line-height:1.5}
+.auth-screen--report .report-submit-actions{display:flex;justify-content:flex-end;align-items:center;gap:12px;flex-wrap:wrap}
+.auth-screen--report .report-submit-actions .auth-submit{width:auto;min-width:min(218px,100%);margin:0}
+.auth-screen--report .report-submit-actions .report-back-link{padding-inline:12px;min-width:76px;justify-content:center}
+.auth-screen--report .auth-legal-links{margin-top:8px}
+@media(max-width:560px){.auth-screen.auth-screen--report{padding:60px 12px 20px}.auth-screen--report .auth-card{padding:18px}.auth-screen--report .report-columns,.auth-screen--report .report-options{grid-template-columns:minmax(0,1fr);gap:8px}.auth-screen--report .report-submit-actions{flex-wrap:nowrap;gap:8px}.auth-screen--report .report-submit-actions .auth-submit{flex:1;min-width:0}.auth-screen--report .report-submit-actions .report-back-link{padding:0 6px;min-width:60px}}
+
+
+/* Disclosure retains anonymous and formal reporting without a permanent radio row. */
+.auth-screen--report .report-kind-switch {font-size:.82rem;color:#d2d2d7;text-decoration:underline;text-underline-offset:3px;min-height:44px;line-height:1.4;text-align:left;padding:0;margin-right:auto}
+.auth-screen--report .report-kind-switch:hover {color:#fff}
+.auth-screen--report .report-kind-switch:focus-visible{outline:2px solid #bdbdc9;outline-offset:3px}
+.auth-screen--report #report-formal-fields {display:grid;gap:12px}
+.auth-screen--report .report-label{font-size:.9rem}
+.auth-screen--report .report-reason{position:relative;min-width:0;display:grid;align-content:start;gap:.4rem}
+.auth-screen--report .report-reason-trigger{min-height:44px;width:100%;justify-content:space-between;text-align:left;gap:.5rem;background:#0d0d0e;color:#ededed;border:1px solid #ffffff32;border-radius:.55rem;padding:.65rem;font-size:.9rem;font-weight:400;box-shadow:none}
+.auth-screen--report .report-reason-trigger span{overflow-wrap:anywhere;min-width:0}
+.auth-screen--report .report-reason-trigger:hover,.auth-screen--report .report-reason-trigger[aria-expanded=true]{background:#171719;border-color:#ffffff56}
+.auth-screen--report .report-reason-options{position:absolute;z-index:20;top:calc(1.35em + 44px + .6rem);inset-inline:0;background:#19191b;color:#e6e6e8;border:1px solid #ffffff2c;border-radius:.65rem;padding:4px;box-shadow:0 12px 30px #0008;max-height:min(320px,45vh);overflow:auto}
+.auth-screen--report .report-reason-options[hidden]{display:none}
+.auth-screen--report .report-reason-options [role=option]{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-height:44px;padding:.6rem .75rem;border-radius:.4rem;cursor:pointer;font-size:.88rem;line-height:1.4}
+.auth-screen--report .report-reason-options [role=option][data-active]{background:#ffffff16;color:#fff}
+.auth-screen--report .report-reason-options [role=option][aria-selected=true]{font-weight:600;color:#fff}
+.auth-screen--report :is(input,textarea,button)[aria-invalid=true]{border-color:#92929a}
+.auth-screen--report .report-form .auth-field-warning{margin:.35rem 0 0;color:#dedee2;font-size:.83rem;line-height:1.45}
+@media(max-width:560px){.auth-screen--report .report-submit-actions{flex-wrap:wrap}.auth-screen--report .report-kind-switch{width:100%;text-align:center;margin:0}.auth-screen--report .report-submit-actions .auth-submit{flex:1}.auth-screen--report .report-reason-options{max-height:min(300px,45dvh)}}
+
+.auth-screen--report .auth-heading h1:focus{outline:none}
+.auth-screen--report .report-reason:has([aria-expanded=true]){z-index:21}

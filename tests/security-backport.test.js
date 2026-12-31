@@ -18,13 +18,13 @@ test('CSP pins exact baseline inline JSON-LD hash; Vercel config preserves block
  assert.equal(v.git.deploymentEnabled['ci/security-hotfix'],false);assert.equal(v.git.deploymentEnabled['ci/security-validation'],false);
  assert.doesNotMatch(CSP,/script-src[^;]*unsafe-inline/);assert.match(CSP,/object-src 'none'/);
 });
-test('published projection strips hidden/private/unsafe data and escapes SSR without requiring migration',async()=>{
+test('merged public projection preserves hotfix sanitization and candidate HTTPS-only policy',async()=>{
  const p=structuredClone(initialProfile);p.username='demo';p.name='<script>sentinel</script>';p.bio='Public <b>text</b>';p.seo.description='';p.avatar='//evil.invalid/a';p.extra='PRIVATE_SENTINEL';
  p.links[0].visible=false;p.links[0].title='PRIVATE_SENTINEL';p.links[1].url='javascript:alert(1)';p.links[2].url='https://user:pass@evil.invalid/';
  p.links[3].url='http://example.test/legacy';p.links[3].title='Legacy visible';
  const projected=sanitizePublishedProfile(p,'demo');assert.ok(projected);assert.equal(projected.avatar,'');assert.ok(!JSON.stringify(projected).includes('PRIVATE_SENTINEL'));assert.ok(!JSON.stringify(projected).includes('evil.invalid'));
  const html=profileDocument(await readFile('index.html','utf8'),projected,'demo','https://www.dwya.lat');
- assert.match(html,/data-dwya-ssr-profile/);assert.match(html,/&lt;script&gt;sentinel/);assert.match(html,/http:\/\/example.test\/legacy/);assert.doesNotMatch(html,/PRIVATE_SENTINEL|javascript:alert|evil\.invalid/);
+ assert.match(html,/data-dwya-ssr-profile/);assert.match(html,/&lt;script&gt;sentinel/);assert.match(html,/https:\/\/example.test\/legacy/);assert.doesNotMatch(html,/PRIVATE_SENTINEL|javascript:alert|evil\.invalid/);
  assert.match(html,/name="description" content="Public &lt;b&gt;text&lt;\/b&gt;"/);
  assert.equal(sanitizePublishedProfile(p,'someone-else'),null);
  assert.equal(safeLinkUrl('mailto:user@example.test?subject=x'),'');assert.equal(safeLinkUrl('mailto:user@example.test'),'mailto:user@example.test');

@@ -2,12 +2,18 @@ import { randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 const derive = promisify(scrypt);
 export const digest = v => createHash('sha256').update(v).digest('hex');
-export async function hashPassword(password) { const salt = randomBytes(16).toString('hex'); const key = await derive(password, salt, 64); return `${salt}:${key.toString('hex')}`; }
-export async function verifyPassword(password, stored) {
-  if (typeof stored !== 'string' || !/^[0-9a-f]{32}:[0-9a-f]{128}$/i.test(stored)) return false;
-  const [salt, hex] = stored.split(':');
-  const key = await derive(password, salt, 64);
-  return timingSafeEqual(Buffer.from(hex, 'hex'), key);
+const scryptOptions={N:32768,r:8,p:3,maxmem:64*1024*1024};
+export async function hashPassword(password) {
+  const salt=randomBytes(16).toString('hex'),key=await derive(password,salt,64,scryptOptions);
+  return 'scrypt-v2:'+salt+':'+key.toString('hex');
+}
+export function needsPasswordRehash(stored) {return typeof stored==='string'&&/^[a-f0-9]{32}:[a-f0-9]{128}$/i.test(stored);}
+export async function verifyPassword(password,stored) {
+  if(typeof password!=='string'||typeof stored!=='string')return false;
+  const current=/^scrypt-v2:[a-f0-9]{32}:[a-f0-9]{128}$/i.test(stored),legacy=needsPasswordRehash(stored);
+  if(!current&&!legacy)return false;
+  const [salt,hex]=stored.split(':').slice(-2),key=current?await derive(password,salt,64,scryptOptions):await derive(password,salt,64);
+  return timingSafeEqual(Buffer.from(hex,'hex'),key);
 }
 
 export function loginCredentials(body) {

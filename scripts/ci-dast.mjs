@@ -129,7 +129,7 @@ export async function scanDynamic({ snapshot, env }) {
       assert.equal(r.headers.get('x-powered-by'), null);
     });
     await check('private cache and indexing protection', async () => {
-      for (const route of ['/login', '/signin', '/signup', '/logout', '/perfil', '/perfil/preview']) {
+      for (const route of ['/login', '/signin', '/signup', '/logout', '/perfil', '/perfil/preview', '/recuperar-senha', '/privacidade', '/termos']) {
         const r = await request(route);
         assert.equal(r.status, 200);
         assert.match(r.headers.get('cache-control'), /no-store/);

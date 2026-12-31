@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -15,6 +15,10 @@ async function request(route,options={}) {
   return fetch(origin+route,{...options,headers:{Origin:origin,...(options.body instanceof FormData?{}:{'Content-Type':'application/json'}),...options.headers}});
 }
 const headers=()=>({'Cookie':cookie,'x-csrf-token':csrf});
+async function publishCurrentDraft(){
+ const draft=await (await request('/api/profile-settings',{headers:headers()})).json();
+ return request('/api/profile-settings/publish',{method:'POST',headers:headers(),body:JSON.stringify({revision:draft.revision})});
+}
 before(async()=>{
  directory=await mkdtemp(path.join(tmpdir(),'primordial-test-'));
  const env={...process.env,DATA_DIR:directory,PORT:'3197',ADMIN_EMAIL:'owner@example.com',ADMIN_PASSWORD:password,APP_ORIGIN:origin,NODE_ENV:'test',SUPABASE_URL:''};
@@ -67,12 +71,15 @@ test('profile settings and site administration use separate routes in local mode
   assert.equal(response.status,302);
   assert.equal(response.headers.get('location'),location);
  }
- for(const address of ['/admin','/admin/preview','/gerenciar-site','/nao-existe','/nao/existe']){
+ for(const address of ['/admin','/admin/preview','/gerenciar-site','/nao-existe','/nao/existe','/recuperar-senha?exclusao=1','/ajuda/nao-existe']){
   const denied=await request(address,{redirect:'manual'});
   assert.equal(denied.status,404,address);
   assert.equal(denied.headers.get('location'),null);
   assert.match(denied.headers.get('cache-control'),/no-store/);
   assert.match(await denied.text(),/data-dwya-page="not-found"/);
+ }
+ for(const address of ['/ajuda/denunciar','/ajuda/denunciar?perfil=fixture','/recuperar-senha','/recuperar-senha?token=synthetic','/recuperar-senha?exclusao=0']){
+  const result=await request(address);assert.equal(result.status,200,address);assert.match(result.headers.get('x-robots-tag'),/noindex/);assert.match(result.headers.get('cache-control'),/no-store/);assert.equal(result.headers.get('referrer-policy'),'no-referrer');assert.doesNotMatch(await result.text(),/data-dwya-ssr-profile|data-dwya-page="not-found"/);
  }
  const oldRoute=await request('/admin?kind=admin&username='+initialProfile.username,{headers:headers(),redirect:'manual'});
  assert.equal(oldRoute.status,404);
@@ -117,6 +124,26 @@ test('uploads produce a real, persistent optimized WebP',async()=>{
  const res=await request('/api/profile-settings/upload?kind=avatar',{method:'POST',headers:headers(),body});assert.equal(res.status,200);const {url}=await res.json();assert.match(url,/^\/uploads\/[\da-f-]+\.webp$/);
  const image=await fetch(origin+url);assert.equal(image.status,200);assert.match(image.headers.get('content-type'),/image\/webp/);assert.ok((await readFile(path.join(directory,url))).length>100);
 });
+test('single authenticated owner uploads are bounded before multipart parsing across sessions and spoofed headers',async()=>{
+ const endpoint='/api/profile-settings/upload?kind=avatar';
+ const invalidBody=()=>{const body=new FormData();body.append('image',new Blob(['fixture not an image'],{type:'image/png'}),'fixture.png');return body;};
+ // Three authenticated upload attempts were already made by the preceding fixtures.
+ // Anonymous requests must not consume the per-authenticated-upload action budget.
+ for(let i=0;i<3;i++)assert.equal((await request(endpoint,{method:'POST',body:invalidBody()})).status,401);
+ assert.equal((await request(endpoint,{method:'POST',headers:{...headers(),'x-csrf-token':'0'.repeat(64)},body:invalidBody()})).status,403);
+ for(let i=0;i<9;i++){
+  const response=await request(endpoint,{method:'POST',headers:{...headers(),'X-Forwarded-For':`192.0.2.${i+1}`},body:invalidBody()});assert.equal(response.status,400);
+ }
+  const anotherLogin=await request('/api/login',{method:'POST',body:JSON.stringify({email:'owner@example.com',password})});assert.equal(anotherLogin.status,200);
+ const anotherCookie=anotherLogin.headers.get('set-cookie').split(';')[0];assert.notEqual(anotherCookie,cookie);
+ const anotherSession=await request('/api/me',{headers:{Cookie:anotherCookie}});assert.equal(anotherSession.status,200);const anotherCsrf=(await anotherSession.json()).csrf;
+ const filesBefore=await readdir(path.join(directory,'uploads'));
+ const valid=new FormData();valid.append('image',new Blob([await readFile('public/images/avatar.webp')],{type:'image/webp'}),'avatar.webp');
+ const denied=await request(endpoint,{method:'POST',headers:{Cookie:anotherCookie,'x-csrf-token':anotherCsrf,'X-Forwarded-For':'198.51.100.15','x-vercel-forwarded-for':'198.51.100.16'},body:valid});
+ assert.equal(denied.status,429);assert.equal((await denied.json()).code,'RATE_LIMITED');assert.match(denied.headers.get('cache-control'),/no-store/);assert.ok(Number(denied.headers.get('retry-after'))>0);
+ assert.deepEqual(await readdir(path.join(directory,'uploads')),filesBefore);
+ assert.equal((await request('/api/profile-settings',{headers:headers()})).status,200);
+});
 test('Liquid Glass is optional and keeps its settings when disabled',async()=>{
  const endpoint='/api/profile-settings';
  const fixture=structuredClone(initialProfile);
@@ -128,7 +155,7 @@ test('Liquid Glass is optional and keeps its settings when disabled',async()=>{
  assert.equal((await request(endpoint,{method:'PUT',headers:headers(),body:JSON.stringify(fixture)})).status,400);
  Object.assign(fixture.appearance,{liquidGlass:false,glass:73,blur:31});
  assert.equal((await request(endpoint,{method:'PUT',headers:headers(),body:JSON.stringify(fixture)})).status,200);
- assert.equal((await request(endpoint+'/publish',{method:'POST',headers:headers()})).status,200);
+ assert.equal((await publishCurrentDraft()).status,200);
  const published=await (await request('/api/profiles/'+fixture.username)).json();
  const {liquidGlass,glass,blur}=published.profile.appearance;
  assert.deepEqual({liquidGlass,glass,blur},{liquidGlass:false,glass:73,blur:31});
@@ -141,7 +168,7 @@ test('liquid metal persists as a fixed finish without losing saved glass setting
  assert.equal((await request(endpoint,{method:'PUT',headers:headers(),body:JSON.stringify(fixture)})).status,400);
  fixture.appearance.buttonFinish='metal';
  assert.equal((await request(endpoint,{method:'PUT',headers:headers(),body:JSON.stringify(fixture)})).status,200);
- assert.equal((await request(endpoint+'/publish',{method:'POST',headers:headers()})).status,200);
+ assert.equal((await publishCurrentDraft()).status,200);
  const {profile}=await (await request('/api/profiles/'+fixture.username)).json();
  assert.deepEqual([profile.appearance.buttonFinish,profile.appearance.glass,profile.appearance.blur],['metal',73,22]);
 });
@@ -158,7 +185,7 @@ test('color opacity survives validation, draft storage and publication',async()=
  const draft=await (await request('/api/profile-settings',{headers:headers()})).json();
  assert.equal(draft.profile.appearance.background,'#22222280');
  assert.equal(draft.publishedUsername,initialProfile.username);
- assert.equal((await request('/api/profile-settings/publish',{method:'POST',headers:headers()})).status,200);
+ assert.equal((await publishCurrentDraft()).status,200);
  const published=await (await request('/api/profiles/'+initialProfile.username)).json();
  assert.equal(published.profile.appearance.lightBackground,'#E9E9E900');
  assert.equal(published.profile.appearance.accent,'#FFFFFFA0');
@@ -169,7 +196,7 @@ test('publishing makes the saved draft public and updates metadata',async()=>{
  await request('/api/profile-settings',{method:'PUT',headers:headers(),body:JSON.stringify(profile)});
  const beforePublish=await (await fetch(origin+'/'+profile.username)).text();
  assert.match(beforePublish,/<title>Alex Morgan<\/title>/);
- assert.equal((await request('/api/profile-settings/publish',{method:'POST',headers:headers()})).status,200);
+ assert.equal((await publishCurrentDraft()).status,200);
  const published=(await (await request('/api/profile')).json()).profile;
  assert.equal(published.name,'Ana $& Lia');assert.equal(published.links.length,profile.links.length-1);assert.ok(published.links.every(l=>l.visible));
  const html=await (await fetch(origin+'/'+profile.username)).text();assert.match(html,/<title>Ana \$&amp; Lia<\/title>/);assert.match(html,/property="og:title" content="Título atualizado"/);assert.match(html,/property="og:image"/);
@@ -181,11 +208,21 @@ test('profile editor rejects new hyphenated names and publishes an allowed dotte
  assert.equal((await put()).status,400);
  fixture.username='.Dan_23';
  assert.equal((await put()).status,200);
- assert.equal((await request(endpoint+'/publish',{method:'POST',headers:headers()})).status,200);
+ assert.equal((await publishCurrentDraft()).status,200);
  const response=await request('/.dan_23');
  assert.equal(response.status,200);
  const published=await (await request('/api/profiles/.dan_23')).json();
  assert.equal(published.profile.username,'.dan_23');
+});
+test('publishing stale draft revision is rejected atomically instead of exposing another saved draft',async()=>{
+ const first=structuredClone(initialProfile);first.name='First confirmed draft';
+ const second=structuredClone(initialProfile);second.name='Second private draft';
+ async function save(profile){const response=await request('/api/profile-settings',{method:'PUT',headers:headers(),body:JSON.stringify(profile)});assert.equal(response.status,200);return (await response.json()).revision;}
+ const before=(await (await request('/api/profile')).json()).profile.name;
+ const firstRevision=await save(first);const secondRevision=await save(second);assert.notEqual(firstRevision,secondRevision);
+ const publish=revision=>request('/api/profile-settings/publish',{method:'POST',headers:headers(),body:JSON.stringify({revision})});
+ assert.equal((await publish(firstRevision)).status,409);assert.equal((await (await request('/api/profile')).json()).profile.name,before);
+ assert.equal((await publish(secondRevision)).status,200);assert.equal((await (await request('/api/profile')).json()).profile.name,second.name);
 });
 test('logout revokes the stored session immediately',async()=>{
  assert.equal((await request('/api/logout',{method:'POST',headers:headers()})).status,200);
@@ -202,7 +239,7 @@ test('failed login attempts are rate limited',async()=>{
   assert.equal(robots.status,200);assert.match(robots.headers.get('content-type'),/text\/plain/);
   const rules=await robots.text();assert.match(rules,/User-agent: \*/);assert.match(rules,/Allow: \/api\/profiles\//);assert.match(rules,/Disallow: \/api\//);assert.match(rules,/Sitemap: https:\/\/www\.dwya\.lat\/sitemap\.xml/);
   const sitemap=await request('/sitemap.xml');assert.equal(sitemap.status,200);assert.match(sitemap.headers.get('content-type'),/xml/);
-  const xml=await sitemap.text();assert.deepEqual([...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map(m=>m[1]),['https://www.dwya.lat/','https://www.dwya.lat/dan']);
+  const xml=await sitemap.text();assert.deepEqual([...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map(m=>m[1]),['https://www.dwya.lat/']);
   const api=await request('/api/profile');assert.match(api.headers.get('x-robots-tag'),/noindex/);
   const login=await request('/login');assert.match(login.headers.get('x-robots-tag'),/noindex/);
  });
