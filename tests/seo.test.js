@@ -54,6 +54,7 @@ test('published fallback exposes useful content, never hidden links or drafts, a
   assert.match(page,/rel="noopener noreferrer ugc nofollow"/);
   assert.match(page,/property="og:image" content="https:\/\/www.dwya.lat\/images\/avatar.webp"/);
   assert.match(page,/name="twitter:title"/);
+  assert.match(page,/href="\/ajuda\/denunciar\?perfil=demo"/);
   assert.doesNotMatch(page,/private marker|unsafe marker|unsafe creds|PRIVATE\.example|javascript:|\/api\/profile-settings\/media|onerror=alert\(1\)>|<script>alert|https:\/\/evil\.example/);
 });
 

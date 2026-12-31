@@ -102,7 +102,7 @@
 
 .profile-editor[data-editor-theme="light"] :is(.editor-sidebar,.editor-sidebar-drawer,.editor-sidebar-mobile) {
  --sidebar-surface: #f7f7f9;
- --sidebar-hover: #e9e9ee;
+ --sidebar-hover: #25252d08;
  --sidebar-selected: #e3e3ea;
  --sidebar-edge: #d8d8e0;
  --sidebar-ink: #25252d;

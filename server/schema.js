@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { safeImagePath, safeLinkUrl } from '../src/profile-safety.js';
 import { isLegacyUsername, usernameError } from '../src/username-rules.js';
 
 // Retired icon names stay readable/savable for existing profiles; the UI falls back to Link.
@@ -6,7 +7,7 @@ export const icons = ['instagram', 'github', 'linkedin', 'youtube', 'twitter', '
 const text = (max) => z.string().trim().max(max);
 const image = z.string().max(200).refine(v => v === '' || /^\/(?:uploads\/[a-f0-9-]+\.webp|images\/[a-z-]+\.(?:webp|svg|png)|(?:media|api\/profile-settings\/media)\/[a-f0-9-]+\/[a-f0-9-]+\.webp)$/.test(v), 'Selecione uma imagem enviada ao servidor.');
 export function isSafeLink(value) {
-  if(typeof value !== 'string' || /[\u0000-\u001f\u007f]/.test(value))return false;
+  if(typeof value !== 'string' || !safeLinkUrl(value) || /[\u0000-\u001f\u007f]/.test(value))return false;
   try {
     const url=new URL(value);
     if(url.protocol==='https:')return Boolean(url.hostname&&!url.username&&!url.password);
@@ -55,17 +56,23 @@ export function validateOwnedImages(profile, owner) {
   return imagesOf(profile).every(value=>value===''||/^\/images\/(?:avatar\.webp|mountains\.webp|dwya-social\.png)$/.test(value)||mediaReference.exec(value)?.[1]===owner);
 }
 export function sanitizePublishedProfile(payload, username){
-  if(!payload||typeof payload!=='object'||Array.isArray(payload))return null;
-  // Legacy HTTP links are upgraded for rendering only. Do not mutate stored profiles during reads.
+  if(!payload||typeof payload!=='object'||Array.isArray(payload)||!Array.isArray(payload.links)||payload.links.length>30||!payload.appearance||!payload.seo)return null;
+  // Preserve candidate fail-closed staging protection; sanitize other legacy unsafe image references
+  // and strip unknown public fields as in the deployed hotfix (never mutate stored data).
   let data;
   try {
     data=structuredClone(payload);
-    if(Array.isArray(data.links))data.links=data.links.filter(link=>link?.visible===true).map(link=>{
-      if(typeof link.url==='string'&&link.url.startsWith('http://'))link.url='https://'+link.url.slice(7);
+    data.links=data.links.filter(link=>link?.visible===true).map(link=>{
+      if(typeof link.url==='string'&&/^http:\/\//i.test(link.url))link.url='https://'+link.url.slice(7);
       return link;
     }).filter(link=>isSafeLink(link.url));
+    if(imagesOf(data).some(value=>typeof value==='string'&&value.startsWith('/api/')))return null;
+    data.avatar=safeImagePath(data.avatar);
+    data.appearance.banner=safeImagePath(data.appearance.banner);
+    data.seo.image=safeImagePath(data.seo.image);
+    data.links=data.links.map(link=>({...link,url:safeLinkUrl(link.url),customIcon:safeImagePath(link.customIcon)}));
   }catch{return null;}
-  const result=profileWriteSchema(username).safeParse(data);
+  const result=profileWriteSchema(username).strip().safeParse(data);
   if(!result.success||result.data.username!==username||imagesOf(result.data).some(v=>v.startsWith('/api/')))return null;
   return result.data;
 }

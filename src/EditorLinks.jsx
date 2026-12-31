@@ -142,7 +142,7 @@ export default function EditorLinks({ links, updateLinks, updateLink, moveLink, 
     updateLinks(links.filter(link => link.id !== item.id));
   }
 
-  return <SettingsSection title="Redes e links" description="Organize, destaque ou oculte os links do seu perfil."
+  return <SettingsSection title="Redes e links" compact
     action={<button ref={addTrigger} type="button" className="secondary-button" disabled={links.length >= 30} onClick={addLink}><Plus size={16} aria-hidden="true"/>Adicionar link</button>}>
     {links.length ? <ul className="editor-link-list">
       {links.map((link,index) => <LinkRow key={link.id} link={link} index={index} total={links.length}

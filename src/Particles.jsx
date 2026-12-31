@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
+import {useMotionPreference} from './motion-preference.js';
 export default function Particles({settings}) {
- const ref=useRef(null);
+ const ref=useRef(null),{reduced:reducedPreference}=useMotionPreference();
  useEffect(()=>{
-  if(settings.effect==='none')return;
+  if(settings.effect==='none'||reducedPreference)return;
   const canvas=ref.current,ctx=canvas.getContext('2d'),reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let frame,width=0,height=0,pixelRatio=0,points=[],last=0,intersecting=true,orb=null,orbRgb=null;
    if(!ctx)return;
@@ -21,6 +22,6 @@ export default function Particles({settings}) {
   const resume=()=>{cancelAnimationFrame(frame);ctx.clearRect(0,0,width,height);if(intersecting&&!document.hidden&&!reduced.matches){last=performance.now();frame=requestAnimationFrame(draw);}};
   resize();resume();const observer=new ResizeObserver(resize);observer.observe(canvas);const intersection=typeof IntersectionObserver==="function"?new IntersectionObserver(([entry])=>{intersecting=entry.isIntersecting;resume();}):null;intersection?.observe(canvas);document.addEventListener('visibilitychange',resume);reduced.addEventListener('change',resume);
   return()=>{cancelAnimationFrame(frame);observer.disconnect();intersection?.disconnect();document.removeEventListener('visibilitychange',resume);reduced.removeEventListener('change',resume);ctx.clearRect(0,0,width,height);};
- },[settings]);
+ },[settings,reducedPreference]);
  return <canvas ref={ref} className="particles" aria-hidden="true"/>;
 }

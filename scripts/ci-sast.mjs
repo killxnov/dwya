@@ -96,7 +96,7 @@ export function reconstructPinnedRulePack(parsed, missed, expectedDigest) {
 }
 
 const SCAN_ROOTS = ['src', 'server', 'api', 'scripts', 'supabase', '.github', 'Dockerfile', 'compose.yaml', 'Caddyfile', 'vite.config.js', 'vercel.json', 'index.html'];
-const REQUIRED_PATHS = ['server/cloud.js', 'server/index.js', 'src/api.js', 'scripts/backup-core.mjs', '.github/workflows/security.yml'];
+const REQUIRED_PATHS = ['server/cloud.js', 'server/index.js', 'server/page-shell.js', 'server/request-rate-limits.js', 'server/security-headers.js', 'api/page.js', 'api/admin-page.js', 'src/api.js', 'src/profile-safety.js', 'scripts/ci-gate.mjs', 'scripts/assert-json-ld-hash.mjs', 'scripts/backup-core.mjs', '.github/workflows/security.yml'];
 const MAX_PACK_BYTES = 5_000_000;
 
 export function assertRulePack(bytes, expectedDigest) {

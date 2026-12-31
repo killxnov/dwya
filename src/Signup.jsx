@@ -3,12 +3,14 @@ import { AuthActionError, AuthLoading, AuthPending, AuthFieldWarning, AuthPasswo
 import { api, apiErrorMessage, requireOk } from './api';
 import useCooldown from './useCooldown.js';
 import { usernameError } from './username-rules';
-import AgeBand from './AgeBand';
+import { signupTermsVersion } from './signup-terms-options.js';
 
 export default function Signup() {
   const [enabled, setEnabled] = useState(null);
-  const [ageBand,setAgeBand]=useState('');
-  const [ageConfirmed,setAgeConfirmed]=useState(false);
+  const [termsVersion,setTermsVersion]=useState(null);
+  const [termsAccepted,setTermsAccepted]=useState(false);
+  const [termsNotice,setTermsNotice]=useState('');
+  const termsFocusPending=useRef(false);
   const [optionsFailed, setOptionsFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const sending = useRef(false);
@@ -20,19 +22,26 @@ export default function Signup() {
   const { warnings, report, clear } = useAuthWarnings();
   useEffect(() => {
     let active = true;
-    api('/api/auth/options').then(data => { if (active) setEnabled(data.registration === true); })
-      .catch(() => { if (active) { setOptionsFailed(true); setEnabled(false); } });
+    api('/api/auth/options').then(data => { if (active) { const legal=typeof __DWYA_LEGAL_PUBLIC__!=='undefined'?__DWYA_LEGAL_PUBLIC__:null;const version=signupTermsVersion(data,legal);setTermsVersion(version);setTermsAccepted(false);setEnabled(version!==null); } })
+      .catch(() => { if (active) { setOptionsFailed(true);setTermsVersion(null);setTermsAccepted(false);setEnabled(false); } });
     return () => { active = false; };
   }, [attempt]);
 
+  useEffect(()=>{if(!enabled||pendingEmail||!termsFocusPending.current)return;termsFocusPending.current=false;const frame=requestAnimationFrame(()=>document.getElementById('auth-termsAccepted')?.focus());return()=>cancelAnimationFrame(frame);},[enabled,pendingEmail,termsVersion]);
+  function refreshTerms(message=''){
+    setTermsAccepted(false);setTermsVersion(null);setTermsNotice(message);termsFocusPending.current=Boolean(message);setOptionsFailed(false);setEnabled(null);setAttempt(value=>value+1);
+  }
+  function changeTerms(event){setTermsAccepted(event.target.checked);if(event.target.checked)setTermsNotice('');clear(event);}
+
   async function submit(event) {
     event.preventDefault();
-    if (sending.current || !enabled || cooldown.active() || (!pendingEmail && (!ageConfirmed || !["age16","age17","adult"].includes(ageBand)))) return;
+    if (sending.current || cooldown.active() || (!pendingEmail && (!enabled || !termsVersion))) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const username = String(data.get('username') || '').trim();
     const email = String(data.get('email') || '').trim();
     const password = String(data.get('password') || '');
+    const passwordConfirmation = String(data.get('passwordConfirmation') || '');
     const code = String(data.get('code') || '').trim();
     const next = {};
     if (pendingEmail) {
@@ -41,8 +50,11 @@ export default function Signup() {
       const usernameIssue = usernameError(username);
       if (usernameIssue) next.username = usernameIssue;
       if (!email || form.elements.email.validity.typeMismatch || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) next.email = 'Informe um e-mail válido.';
-      if ([...password].length < 15) next.password = 'Use uma senha ou frase com pelo menos 15 caracteres.';
-      else if (new TextEncoder().encode(password).length > 72) next.password = 'Use até 72 bytes UTF-8 (acentos e emojis ocupam mais bytes).';
+      if ([...password].length < 8) next.password = 'Mínimo de 8 caracteres.';
+      else if (new TextEncoder().encode(password).length > 72) next.password = 'Senha muito longa. Use uma senha mais curta.';
+      if (!passwordConfirmation) next.passwordConfirmation = 'Confirme sua senha.';
+      else if (passwordConfirmation !== password) next.passwordConfirmation = 'As senhas não coincidem.';
+      if(!termsAccepted||data.get('termsAccepted')!=='yes')next.termsAccepted='Aceite os Termos de uso para criar sua conta.';
     }
     setError('');
     report(form, next);
@@ -55,13 +67,17 @@ export default function Signup() {
         form.reset();
         location.replace('/login');
       } else {
-        requireOk(await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ email, username, password, ageBand }) }));
-        form.reset();
+        requireOk(await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ email, username, password, passwordConfirmation, termsAccepted:true,termsVersion }) }));
+        form.reset();setTermsAccepted(false);setTermsNotice('');
         setPendingEmail(email);resendCooldown.start(60);
       }
     } catch (err) {
-      if (!pendingEmail && err.code === 'AGE_NOT_ELIGIBLE') {
-        setAgeConfirmed(false);setAgeBand('under16');
+      if (!pendingEmail && err.code === 'TERMS_VERSION_STALE') {
+        refreshTerms('Os Termos de uso foram atualizados. Leia a nova versão e confirme novamente.');
+      } else if (!pendingEmail && err.code === 'TERMS_REQUIRED') {
+        setTermsAccepted(false);setTermsNotice('Aceite os Termos de uso para criar sua conta.');report(form,{termsAccepted:'Aceite os Termos de uso para criar sua conta.'});
+      } else if (!pendingEmail && err.code === 'PASSWORD_CONFIRMATION_INVALID') {
+        report(form, { passwordConfirmation: 'Confirme a senha exatamente como foi digitada.' });
       } else if (!pendingEmail && err.status === 409) {
         report(form, { username: 'Esse nome de usuário já está em uso. Escolha outro.' });
       } else if (pendingEmail && err.status === 400) {
@@ -73,6 +89,7 @@ export default function Signup() {
       }
     } finally {
       if(form.elements.password)form.elements.password.value='';
+      if(form.elements.passwordConfirmation)form.elements.passwordConfirmation.value='';
       if(form.elements.code)form.elements.code.value='';
       sending.current = false;
       setBusy(false);
@@ -100,13 +117,8 @@ export default function Signup() {
         setOptionsFailed(false); setEnabled(null); setAttempt(value => value + 1);
       }}>Tentar novamente</button>}
       <AuthPending message={busy ? pendingLabel : ''}/>
-      {enabled && !pendingEmail && !ageConfirmed && <div className="auth-form">
-        <AgeBand value={ageBand} onChange={setAgeBand}/>
-        <p className="age-policy-copy">Consulte nossos <a href="/termos">Termos de uso</a> e a <a href="/privacidade">Política de Privacidade</a>.</p>
-        {ageBand==='under16' ? <p role="status" className="auth-feedback">O cadastro ainda não está disponível para esta faixa etária. Se precisar de ajuda, consulte o atendimento indicado na Política de Privacidade.</p> :
-          <button type="button" className="auth-submit" disabled={!ageBand} onClick={()=>setAgeConfirmed(true)}>Continuar</button>}
-      </div>}
-      {enabled && (pendingEmail || ageConfirmed) && (
+      {!enabled&&!pendingEmail&&termsNotice&&<><AuthActionError message="Os Termos de uso foram atualizados. Recarregue a página para consultar a versão vigente."/><button type="button" className="auth-submit" onClick={()=>location.reload()}>Recarregar página</button></>}
+      {(pendingEmail || enabled) && (
         <form className="auth-form" noValidate onSubmit={submit} onInput={clear} aria-busy={busy}>
           {pendingEmail ? (
             <div className="auth-field">
@@ -129,14 +141,18 @@ export default function Signup() {
                   maxLength={254} required disabled={busy} {...warningAttributes('email', warnings.email)} />
                 <AuthFieldWarning field="email" message={warnings.email} />
               </div>
-              <AuthPassword autoComplete="new-password" minLength={15} warning={warnings.password} disabled={busy} /><p className="auth-feedback">Use ao menos 15 caracteres e até 72 bytes UTF-8. Acentos e emojis ocupam mais bytes. Você pode usar um gerenciador de senhas.</p>
+              <AuthPassword autoComplete="new-password" minLength={8} warning={warnings.password} disabled={busy} />
+              <AuthPassword autoComplete="new-password" minLength={8} name="passwordConfirmation" label="Confirme a senha" visibilityLabel="confirmação de senha" warning={warnings.passwordConfirmation} disabled={busy} />
             </>
           )}
-          {!pendingEmail&&<p className="age-policy-copy">Faixa etária informada. <button type="button" className="text-button" disabled={busy} onClick={()=>{setAgeConfirmed(false);setError('');}}>Revisar</button></p>}
+          {!pendingEmail&&<div className="auth-field auth-terms-field">
+            <div className="auth-terms-row"><input id="auth-termsAccepted" type="checkbox" name="termsAccepted" value="yes" checked={termsAccepted} onChange={changeTerms} required disabled={busy} {...warningAttributes('termsAccepted',termsNotice||warnings.termsAccepted)}/><div className="auth-terms-copy"><label htmlFor="auth-termsAccepted">Li e concordo com os Termos de uso.</label> <a href="/termos" target="_blank" rel="noopener noreferrer">Ler os Termos<span className="sr-only"> (abre em nova aba)</span></a></div></div>
+            <AuthFieldWarning field="termsAccepted" message={termsNotice||warnings.termsAccepted}/>
+          </div>}
           <AuthActionError message={error}/>
-          <AuthSubmit busy={busy} disabled={cooldown.seconds>0} pendingLabel={pendingLabel}>{pendingEmail ? 'Confirmar e-mail' : 'Criar conta'}</AuthSubmit>
+          <AuthSubmit busy={busy} disabled={cooldown.seconds>0||(!pendingEmail&&!termsAccepted)} pendingLabel={pendingLabel}>{pendingEmail ? 'Confirmar e-mail' : 'Criar conta'}</AuthSubmit>
           {cooldown.seconds>0&&<p className="auth-feedback">Aguarde {cooldown.seconds}s.</p>}
-          {pendingEmail&&<div className="auth-extra-actions"><button type="button" className="text-button" onClick={resend} disabled={busy||resendCooldown.seconds>0}>{resendCooldown.seconds>0?`Reenviar em ${resendCooldown.seconds}s`:'Reenviar código'}</button><button type="button" className="text-button" disabled={busy} onClick={()=>{setPendingEmail('');setError('');setNotice('');}}>Usar outro e-mail</button></div>}
+          {pendingEmail&&<div className="auth-extra-actions"><button type="button" className="text-button" onClick={resend} disabled={busy||resendCooldown.seconds>0}>{resendCooldown.seconds>0?`Reenviar em ${resendCooldown.seconds}s`:'Reenviar código'}</button><button type="button" className="text-button" disabled={busy} onClick={()=>{setPendingEmail('');setError('');setNotice('');refreshTerms();}}>Usar outro e-mail</button></div>}
           {notice&&<p className="auth-feedback" role="status">{notice}</p>}
         </form>
       )}

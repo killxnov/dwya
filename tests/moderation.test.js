@@ -5,11 +5,13 @@ import { mountModerationRoutes } from '../server/moderation.js';
 import { SecurityError } from '../server/security-controls.js';
 
 const adminId='11111111-1111-4111-8111-111111111111',ownerId='22222222-2222-4222-8222-222222222222',sid='33333333-3333-4333-8333-333333333333',factor='44444444-4444-4444-8444-444444444444',report='55555555-5555-4555-8555-555555555555';
+const revision="66666666-6666-4666-8666-666666666666", publicLink="77777777-7777-4777-8777-777777777777", hiddenLink="88888888-8888-4888-8888-888888888888";
 const own={id:report,state:'restricted',appealState:'none',decisionAt:'2026-12-28T00:00:00Z',reason:'Policy',reporterEmail:'PRIVATE-SENTINEL',reporterName:'PRIVATE-SENTINEL'};
 const meta={...own,kind:'formal',category:'privacy',createdAt:'2026-12-28T00:00:00Z'};
 const detail={...meta,username:'example',reporterName:'Fixture Reporter',reporterEmail:'fixture@example.test',description:'Synthetic notice',internalSecret:'PRIVATE-SENTINEL'};
 async function fixture(run){
- const app=express(),calls=[],quotas=[],provider=[];
+ const app=express(),calls=[],quotas=[],provider=[],reads=[];
+ let projection={reportVersion:revision,published:{username:'example',links:[{id:publicLink,visible:true,url:'https://fixture.invalid',customIcon:'/images/avatar.webp'}],name:'Synthetic',availability:'private-ish',available:false,avatar:'/images/avatar.webp',appearance:{banner:''},seo:{image:''}}};
  let denyQuota=false,found=true,denyDecision=false,badOutput=false,capacityFull=false,mismatchedDetail=false;
  app.use(express.json({limit:'120kb',strict:true,inflate:false}));
  app.use((_req,res,next)=>{res.set('Cache-Control','no-store');next();});
@@ -29,7 +31,7 @@ async function fixture(run){
  const requireAdminProfileMfa=(req,res,next)=>req.user.id===adminId?requireAdminMfa(req,res,next):next();
  const rpc=async(name,args)=>{
   calls.push({name,args});
-  if(name==='dwya_report_profile'){if(capacityFull)throw new SecurityError(503,'PRIVATE-DB-CONSTRAINT');return found;}
+  if(name==='dwya_report_profile'||name==='dwya_report_profile_referenced'){if(capacityFull)throw new SecurityError(503,'PRIVATE-DB-CONSTRAINT');return found;}
   if(name==='dwya_admin_reports')return badOutput?{reports:[],nextCursor:'garbage'}:{reports:[meta],nextCursor:null};
   if(name==='dwya_admin_report_detail')return mismatchedDetail?{...detail,id:ownerId}:detail;
   if(name==='dwya_owner_moderation')return {notices:[own]};
@@ -41,14 +43,14 @@ async function fixture(run){
  }});
  mountModerationRoutes(app,{origin,json,auth,csrf,requireSiteAdmin,requireAdminMfa,requireAdminProfileMfa,
   quota:async(_req,scope,identity,limits)=>{quotas.push({scope,identity,limits});if(denyQuota===true||denyQuota===scope)throw new SecurityError(429,'Rate limited.');},
-  rpc,client,nativeSessionId:()=>sid,serviceError:(res,status)=>res.sendStatus(status)
+  rpc,client,loadPublicProfile:async target=>{reads.push(target);return projection;},nativeSessionId:()=>sid,serviceError:(res,status)=>res.sendStatus(status)
  });
  app.use((err,_req,res,_next)=>res.status(err instanceof SecurityError?err.status:500).json({error:err instanceof SecurityError?err.message:'Rejected',code:err.code}));
  const server=app.listen(0,'127.0.0.1');
  await new Promise(resolve=>server.once('listening',resolve));
  const url='http://127.0.0.1:'+server.address().port;
  const request=(path,{body,session,csrfToken='fixture-csrf',allowedOrigin=true,type='application/json'}={})=>fetch(url+path,{method:body===undefined?'GET':'POST',headers:{...(body!==undefined?{'content-type':type,origin:allowedOrigin?'https://example.test':'https://evil.test','x-csrf-token':csrfToken}:{}),...(session?{'x-fixture-session':session}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
- try{await run({request,calls,quotas,provider,setQuota:v=>denyQuota=v,setFound:v=>found=v,setDecision:v=>denyDecision=v,setBadOutput:v=>badOutput=v,setCapacity:v=>capacityFull=v,setMismatchedDetail:v=>mismatchedDetail=v});}
+ try{await run({request,calls,quotas,provider,reads,setProjection:v=>projection=v,setQuota:v=>denyQuota=v,setFound:v=>found=v,setDecision:v=>denyDecision=v,setBadOutput:v=>badOutput=v,setCapacity:v=>capacityFull=v,setMismatchedDetail:v=>mismatchedDetail=v});}
  finally{await new Promise(resolve=>server.close(resolve));}
 }
 const signal={username:'example',kind:'signal',category:'privacy'};
@@ -132,4 +134,18 @@ test('admin detail mismatch is rejected before any contact or description is exp
  setMismatchedDetail(true);
  const response=await request('/api/admin/reports/'+report+'/detail',{session:'admin2',body:{password:'fixture-password'}});
  assert.equal(response.status,503);const body=await response.text();assert.ok(!body.includes('fixture@example.test'));assert.ok(!body.includes('Synthetic notice'));assert.ok(!body.includes(ownerId));
+}));
+test('versioned report derives projection match on server, never exposes existence or reference status',()=>fixture(async({request,calls,quotas,reads,setProjection,setFound,setQuota})=>{
+ const submit=body=>request('/api/reports',{body});
+ const referenced={...formal,observedVersion:revision,reference:{kind:'link',linkId:publicLink},reporterRole:'representative'};
+ for(const body of [{...referenced,p_projection_match:true},{...referenced,verified:true},{...referenced,observedVersion:'2026-01-01T00:00:00Z'},{...referenced,reference:{kind:'link',linkId:'https://evil.invalid'}},{...signal,reporterRole:'representative'}]) assert.equal((await submit(body)).status,400);
+ assert.equal(reads.length,0);assert.equal(calls.length,0);
+ setQuota(true);assert.equal((await submit(referenced)).status,429);assert.equal(reads.length,0);setQuota(false);
+ const response=await submit(referenced);assert.equal(response.status,202);assert.deepEqual(await response.json(),{ok:true});
+ assert.equal(calls.at(-1).name,'dwya_report_profile_referenced');assert.deepEqual(calls.at(-1).args,{p_username:'example',p_kind:'formal',p_category:'privacy',p_description:'',p_reporter_name:formal.reporterName,p_reporter_email:formal.reporterEmail,p_observed_version:revision,p_reference_kind:'link',p_reference_field:null,p_reference_link_id:publicLink,p_projection_match:true,p_reporter_role:'representative'});
+ for(const body of [{...referenced,reference:{kind:'link',linkId:hiddenLink}},{...referenced,observedVersion:adminId},{...referenced,reference:{kind:'profile_text',field:'availability'}},{...referenced,observedVersion:undefined}]){
+  const r=await submit(body);assert.equal(r.status,202);assert.deepEqual(await r.json(),{ok:true});assert.equal(calls.at(-1).args.p_projection_match,false);
+ }
+ setProjection(null);setFound(false);
+ const absent=await submit(referenced);assert.equal(absent.status,202);assert.deepEqual(await absent.json(),{ok:true});assert.equal(calls.at(-1).args.p_projection_match,false);
 }));

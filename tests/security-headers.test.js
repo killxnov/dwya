@@ -37,12 +37,15 @@ test('intentional JSON-LD hash remains valid; build gate catches unintended inli
 
 test('new legal and recovery pages resolve ahead of username routing and stay noindex until approval',()=>{
   const end=config.rewrites.findIndex(r=>r.source==='/:username');
-  for(const route of ['/recuperar-senha','/privacidade','/termos']){
-    const index=config.rewrites.findIndex(r=>r.source===route);
+  const retired=config.rewrites.findIndex(r=>r.source==='/recuperar-senha'&&r.has);
+  const normal=config.rewrites.findIndex(r=>r.source==='/recuperar-senha'&&!r.has);
+  assert.ok(retired>=0&&retired<normal);assert.deepEqual(config.rewrites[retired].has,[{type:'query',key:'exclusao',value:'1'}]);assert.equal(config.rewrites[retired].destination,'/api/not-found');
+  for(const route of ['/recuperar-senha','/privacidade','/termos','/ajuda/denunciar']){
+    const index=config.rewrites.findIndex(r=>r.source===route&&!r.has);
     assert.ok(index>=0 && index<end);
     assert.equal(config.rewrites[index].destination,'/assets/auth-shell.html');
   }
-  for(const route of ['/admin/:path*','/login','/signin','/logout','/perfil/:path*','/signup','/gerenciar-site','/recuperar-senha','/privacidade','/termos','/assets/auth-shell.html']){
+  for(const route of ['/admin/:path*','/login','/signin','/logout','/perfil/:path*','/signup','/gerenciar-site','/recuperar-senha','/privacidade','/termos','/ajuda/denunciar','/assets/auth-shell.html']){
     const h=headers(route);
     assert.equal(h.get('cache-control'),'private, no-store',route);
     assert.equal(h.get('x-robots-tag'),'noindex, nofollow',route);

@@ -15,3 +15,9 @@ test('exact full-password comparison normalizes only lookup and missing/corrupt 
   await writeFile(file,Buffer.alloc(32,1));const changed=loadPasswordBlocklist(options);assert.equal(changed.available,false);assert.equal(changed.matches('Synthetic other fixture'),true);
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+test('short common password entries now included and comparison remains exact',()=>{
+ assert.equal(passwordBlocklist.matches('password'),true);
+ assert.equal(passwordBlocklist.matches('PASSWORD'),true);
+ assert.equal(passwordBlocklist.matches('12345678'),true);
+ assert.equal(passwordBlocklist.matches('Qx7!vC2z'),false);
+});

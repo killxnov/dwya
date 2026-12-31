@@ -5,7 +5,7 @@ on:
     branches: [main]
   push:
     # Exact CI validation branch; never run a deployment in this workflow.
-    branches: [main, "ci/security-validation"]
+    branches: [main, "ci/security-hotfix", "ci/security-validation"]
   workflow_dispatch:
 
 permissions:
@@ -31,6 +31,13 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
+      - name: Verify hotfix scope before testing
+        if: github.ref == 'refs/heads/ci/security-hotfix' || github.head_ref == 'ci/security-hotfix'
+        shell: bash
+        run: |
+          git merge-base --is-ancestor 579c0064e9ed270c12ec3b551a0e9527fb8a0d73 HEAD
+          git diff --quiet 579c0064e9ed270c12ec3b551a0e9527fb8a0d73 HEAD -- supabase ':(glob)**/*.sql'
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; const branches=JSON.parse(readFileSync("vercel.json","utf8"))?.git?.deploymentEnabled; if (branches?.["ci/security-hotfix"] !== false || branches?.["ci/security-validation"] !== false) process.exit(1)'
       - name: Isolated test, build, dependency and secret checks
         run: node scripts/ci-gate.mjs
         # SBOM is generated and validated in memory; no public artifact upload.

@@ -5,12 +5,13 @@ const METHODS = new Set(['GET','HEAD','POST','PUT','PATCH','DELETE','OPTIONS']);
 // Route templates are static developer-defined Express path patterns, never originalUrl/path/query.
 const ROUTES = new Set([
  '/api/auth/register','/api/auth/verify','/api/auth/resend','/api/auth/recovery/request',
- '/api/auth/recovery/reset','/api/auth/deletion/retry','/api/login','/api/me','/api/logout',
+ '/api/auth/recovery/reset','/api/login','/api/me','/api/logout',
  '/api/admin/overview','/api/admin/mfa/status','/api/admin/mfa/enroll','/api/admin/mfa/challenge',
  '/api/admin/mfa/verify','/api/profile-settings','/api/profile-settings/account',
  '/api/profile-settings/publish','/api/profile-settings/upload','/api/profile-settings/media/:owner/:file',
  '/api/profile-settings/export','/api/reports','/api/admin/reports',
- '/api/auth/age','/api/admin/age-reviews','/api/admin/age-reviews/:ownerId/decision',
+ '/api/auth/age','/api/auth/age/review','/api/profile-settings/supervision','/api/profile-settings/supervision/tick',
+ '/api/profile-settings/supervision/:childId/control','/api/profile-settings/supervision/review','/api/admin/age-reviews','/api/admin/age-reviews/:ownerId/decision',
  '/api/admin/reports/:id/detail','/api/admin/reports/:id/decision','/api/admin/reports/:id/appeal-decision',
  '/api/profile-settings/moderation','/api/profile-settings/moderation/:id/appeal'
 ]);

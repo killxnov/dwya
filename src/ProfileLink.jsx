@@ -18,13 +18,13 @@ export default function ProfileLink({ link, glassEnabled, sample = false, privat
     <div className="featured-copy">
       <span className="featured-eyebrow"><span className="tiny-dot" /> {link.title}<ArrowUpRight size={13} /></span>
       <h2>{link.subtitle}</h2>
-      <span className="featured-cta">Explore meu trabalho <ArrowRight size={15} /></span>{!sample&&destination&&<small className="profile-link-destination">{destination}</small>}
+      <span className="featured-cta">Explore meu trabalho <ArrowRight size={15} /></span>{destination&&<small className="profile-link-destination">{destination}</small>}
     </div>
   ) : (
     <>
-      <span className="social-icon"><SocialIcon name={icon} custom={link.customIcon} privateView={sample||privateView} size={sample ? 20 : 24} /></span>
-      <div className="social-copy"><h2>{link.title}</h2>{link.subtitle && <p>{link.subtitle}</p>}{!sample&&destination&&<small className="profile-link-destination">{destination}</small>}</div>
-      <ArrowUpRight className="card-arrow" size={sample ? 15 : 17} aria-hidden="true" />
+      <span className="social-icon"><SocialIcon name={icon} custom={link.customIcon} privateView={sample||privateView} size={24} /></span>
+      <div className="social-copy"><h2>{link.title}</h2>{link.subtitle && <p>{link.subtitle}</p>}{destination&&<small className="profile-link-destination">{destination}</small>}</div>
+      <ArrowUpRight className="card-arrow" size={17} aria-hidden="true" />
     </>
   );
 

@@ -4,21 +4,21 @@ import CornerNav from './CornerNav';
 import HomeGlow from './HomeGlow';
 import './auth-forms.css';
 
-export function AuthShell({ title, description, children, footer }) {
+export function AuthShell({ title, description, children, footer, variant }) {
   return (
-    <div className="auth-screen" data-theme="dark">
+    <div className={variant==='report'?'auth-screen auth-screen--report':'auth-screen'} data-theme="dark">
       <HomeGlow/>
       <CornerNav href="/">Início</CornerNav>
       <main className="auth-panel" aria-labelledby="auth-title">
         <div className="auth-card">
           <header className="auth-heading">
-            <h1 id="auth-title">{title}</h1>
+            <h1 id="auth-title" tabIndex={variant==='report'?-1:undefined}>{title}</h1>
             {description && <p>{description}</p>}
           </header>
           {children}
         </div>
         {footer && <p className="auth-footer">{footer}</p>}
-        <nav className="auth-legal-links" aria-label="Documentos legais"><a href="/privacidade">Privacidade</a><a href="/termos">Termos</a></nav>
+        {variant!=='report'&&<nav className="auth-legal-links" aria-label="Documentos legais"><a href="/privacidade">Privacidade</a><a href="/termos">Termos</a></nav>}
       </main>
     </div>
   );
@@ -74,7 +74,7 @@ export function AuthLoading({ title, message }) {
   </AuthShell>;
 }
 
-export function AuthPassword({ minLength, autoComplete, disabled, warning, label='Senha', name='password' }) {
+export function AuthPassword({ minLength, autoComplete, disabled, warning, label='Senha', name='password', visibilityLabel='senha' }) {
   const [visible, setVisible] = useState(false);
   return (
     <div className="auth-field">
@@ -83,7 +83,7 @@ export function AuthPassword({ minLength, autoComplete, disabled, warning, label
         <input id={`auth-${name}`} name={name} type={visible ? 'text' : 'password'} autoComplete={autoComplete}
           minLength={minLength} maxLength={256} required disabled={disabled} {...warningAttributes(name, warning)} />
         <button type="button" onClick={() => setVisible(value => !value)}
-          aria-label={visible ? 'Ocultar senha' : 'Mostrar senha'} disabled={disabled}>
+          aria-label={(visible ? 'Ocultar ' : 'Mostrar ') + visibilityLabel} disabled={disabled}>
           {visible ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
         </button>
       </div>

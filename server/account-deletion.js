@@ -24,7 +24,7 @@ export async function verifyDeletionPassword(client, user, body) {
   }
 }
 
-export async function deleteAccountData(admin, userId) {
+export async function deleteAccountData(admin, userId, {ensureActive=async()=>{}}={}) {
   if (!isAccountId(userId)) throw new Error('Invalid account identity');
   const pageSize = 100;
   let remainingPages = 512;
@@ -36,6 +36,7 @@ export async function deleteAccountData(admin, userId) {
     for (;;) {
       if (--remainingPages < 0) throw new Error('Account storage cleanup incomplete');
       // Removing as we page shifts subsequent rows forward; always re-read the first page.
+      await ensureActive();
       const { data, error } = await bucket.list(prefix, {
         limit: pageSize, offset: 0, sortBy: { column: 'name', order: 'asc' },
       });
@@ -47,6 +48,7 @@ export async function deleteAccountData(admin, userId) {
       previousNames = names;
       const files = data.filter(entry => entry.id !== null).map(({ name }) => prefix + '/' + name);
       if (files.length) {
+        await ensureActive();
         const { error: removalError } = await bucket.remove(files);
         if (removalError) throw new Error('Account storage cleanup failed');
       }
@@ -60,6 +62,7 @@ export async function deleteAccountData(admin, userId) {
     throw new Error('Account storage cleanup did not finish');
   }
   try {
+    await ensureActive();
     const { error } = await admin.auth.admin.deleteUser(userId, false);
     if (error) throw new Error();
   } catch {

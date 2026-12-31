@@ -1,8 +1,8 @@
 // Server-only exact comparison. The binary contains public defensive data digests, not user passwords.
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-export const PASSWORD_BLOCKLIST_SHA256='410c25a0a8cdd902b04720091b54bd8dce6d00ecb77c2b4a0afdcbdaa1d91489'; // gitleaks:allow - integrity SHA-256 of public defensive binary; not a credential.
-export const PASSWORD_BLOCKLIST_ENTRIES=142;
+export const PASSWORD_BLOCKLIST_SHA256='6349cb2d935d3dae1e0ec4a0d7eb1751d230709e4a4d26b78cd83990d919d322'; // gitleaks:allow - integrity SHA-256 of public defensive binary; not a credential.
+export const PASSWORD_BLOCKLIST_ENTRIES=44545;
 const asset=new URL('./password-blocklist.bin',import.meta.url);
 const digest=value=>createHash('sha256').update(value).digest();
 export function loadPasswordBlocklist({file=asset,expectedSha=PASSWORD_BLOCKLIST_SHA256,expectedEntries=PASSWORD_BLOCKLIST_ENTRIES}={}){

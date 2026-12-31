@@ -16,7 +16,7 @@ async function fetchPinned({url,hash,max}){
 const digests=new Set(JSON.parse(readFileSync(new URL('../server/password-blocklist-baseline.json',import.meta.url),'utf8')));
 if(digests.size<10||![...digests].every(x=>/^[a-f0-9]{64}$/.test(x)))throw Error('Legacy digest baseline invalid');
 function add(value){
- if([...value].length>=15&&Buffer.byteLength(value,'utf8')<=72){digests.add(sha(value.normalize('NFKC').toLowerCase()));return 1;}
+ if([...value].length>=8&&Buffer.byteLength(value,'utf8')<=72){digests.add(sha(value.normalize('NFKC').toLowerCase()));return 1;}
  return 0;
 }
 const openwall=new TextDecoder('utf-8',{fatal:true}).decode(await fetchPinned(source1));
@@ -34,10 +34,10 @@ for(const raw of lines.slice(start+1)){
  if(!value||value.length>26||previous&&value<=previous||/[^\x20-\x7e]/.test(value))throw Error('Unexpected corpus data shape');
  previous=value;total1++;eligible1+=add(value);
 }
-if(total1!==50761||eligible1!==89)throw Error('Unexpected source 1 aggregate counts');
+if(total1!==50761||eligible1!==40067)throw Error('Unexpected source 1 aggregate counts');
 const django=new TextDecoder('utf-8',{fatal:true}).decode(gunzipSync(await fetchPinned(source2),{maxOutputLength:1024*1024}));
 const entries=django.split(/\r?\n/).filter(Boolean);let eligible2=0;for(const entry of entries)eligible2+=add(entry);
-if(entries.length!==19640||eligible2<1||eligible2>48)throw Error('Unexpected source 2 aggregate counts');
+if(entries.length!==19640||eligible2!==8354)throw Error('Unexpected source 2 aggregate counts');
 const binary=Buffer.concat([...digests].sort().map(x=>Buffer.from(x,'hex')));
 const location=new URL('../server/password-blocklist.bin',import.meta.url);
 if(process.argv.includes('--write'))writeFileSync(location,binary);

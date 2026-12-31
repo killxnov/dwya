@@ -14,7 +14,7 @@ export default function Login(){
  useEffect(()=>{
   let active=true;
   api('/api/auth/options').then(d=>{if(active)setRegistration(d.registration===true);}).catch(()=>{});
-  api('/api/me',{cache:'no-store'}).then(data=>{if(active&&typeof data.csrf==='string'&&data.csrf)location.replace(destination);else if(active)setChecking(false);}).catch(()=>{if(active)setChecking(false);});
+  api('/api/me',{cache:'no-store'}).then(data=>{if(active&&typeof data.csrf==='string'&&data.csrf)location.replace(data.deletionPending===true?'/perfil':destination);else if(active)setChecking(false);}).catch(()=>{if(active)setChecking(false);});
   return ()=>{active=false;};
  },[destination]);
  async function login(event){
@@ -31,8 +31,8 @@ export default function Login(){
   if(Object.keys(next).length)return;
   sending.current=true;setBusy(true);
   try{
-   requireOk(await api('/api/login',{method:'POST',body:JSON.stringify({identifier,password})}));
-   form.reset();announceSessionChange();location.replace(destination);
+   const result=requireOk(await api('/api/login',{method:'POST',body:JSON.stringify({identifier,password})}));
+   form.reset();announceSessionChange();location.replace(result.deletionPending===true?'/perfil':destination);
   }catch(err){
    if(err.status===429){cooldown.start(err.retryAfter||60);setError(apiErrorMessage(err));}
    else if(!err.status||err.status>=500||err.status===200)setError(apiErrorMessage(err));
@@ -57,7 +57,7 @@ export default function Login(){
     <AuthActionError message={error}/>
     <AuthSubmit busy={busy} disabled={cooldown.seconds>0} pendingLabel="Entrando.">Entrar</AuthSubmit>
     {cooldown.seconds>0&&<p role="status" aria-live="off" className="auth-feedback">Tente novamente em {cooldown.seconds}s.</p>}
-    <p className="auth-footer"><a href="/recuperar-senha">Esqueci minha senha</a></p><p className="auth-footer"><a href="/recuperar-senha?exclusao=1">Retomar exclusão pendente</a></p>
+    <p className="auth-footer auth-recovery-link"><a href="/recuperar-senha">Esqueci minha senha</a></p>
    </form>
   </AuthShell>
  );

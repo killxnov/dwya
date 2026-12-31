@@ -83,7 +83,7 @@ app.post('/api/logout', auth, sameOrigin, csrf, (req,res) => { db.prepare('DELET
 app.get('/api/admin/overview', auth, (_req,res) => res.json({registrationEnabled:false,projectMode:'local'}));
 app.get('/api/profile-settings', auth, (_req,res) => {
   const draft=readProfile(true),published=readProfile();
-  res.json({...draft,publishedAt:published.updatedAt,publishedUsername:published.profile.username,canDeleteAccount:false,canAdministerSite:true});
+  res.json({...draft,hasPendingDraft:Date.parse(draft.updatedAt)>Date.parse(published.updatedAt),publishedAt:published.updatedAt,publishedUsername:published.profile.username,canDeleteAccount:false,canAdministerSite:true,publicationAllowed:true});
 });
 app.put('/api/profile-settings', auth, sameOrigin, csrf, (req,res) => {
   const parsed = profileWriteSchema(readProfile(true).profile.username).safeParse(req.body);
@@ -115,12 +115,12 @@ app.post('/api/profile-settings/upload', auth, sameOrigin, csrf, localUploadBudg
 });
 app.use('/uploads', express.static(path.join(dataDir,'uploads'), { maxAge:0, dotfiles:'deny', index:false, setHeaders:res=>res.setHeader('Cache-Control','no-store') }));
 app.use('/api', (_req,res) => res.status(404).json({error:'Rota não encontrada.'}));
-const privatePages = ['/login', '/signin', '/logout', '/signup', '/perfil', '/perfil/preview','/recuperar-senha','/privacidade','/termos'];
+const privatePages = ['/login', '/signin', '/logout', '/signup', '/perfil', '/perfil/preview','/recuperar-senha','/privacidade','/termos','/ajuda/denunciar'];
 app.get('/profile', (_req,res)=>res.set('Cache-Control','no-store').redirect(302,'/perfil'));
 function metadata(html, req) {
   const route=req.path.toLowerCase().replace(/\/+$/, '');
   if(privatePages.includes(route)){
-    const title=({'/recuperar-senha':'Recuperar senha','/privacidade':'Privacidade','/termos':'Termos de uso','/logout':'Sair da conta','/signup':'Criar conta','/admin':'Administração','/perfil':'Meu perfil','/perfil/preview':'Prévia do perfil'}[route]||'Entrar')+' | dwya';
+    const title=({'/recuperar-senha':'Recuperar senha','/ajuda/denunciar':'Denunciar perfil','/privacidade':'Privacidade','/termos':'Termos de uso','/logout':'Sair da conta','/signup':'Criar conta','/admin':'Administração','/perfil':'Meu perfil','/perfil/preview':'Prévia do perfil'}[route]||'Entrar')+' | dwya';
     return privateDocument(html,title);
   }
   if(req.path==='/')return html;
@@ -162,6 +162,7 @@ app.get(SITE_ADMIN_PATH,adminPageProcessBudget,adminPageClientBudget,async(req,r
  privatePageHeaders(res);
  return res.type('html').send(adminDocument(await readShell(req)));
 });
+app.get('/recuperar-senha',async(req,res,next)=>{if(req.query.exclusao==='1')return missingPage(req,res);next();});
 app.get(['/',...privatePages],async(req,res)=>{
  if(req.path!=='/')privatePageHeaders(res);
  return res.type('html').send(metadata(await readShell(req),req));

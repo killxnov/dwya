@@ -12,7 +12,7 @@ export function createAdminPageHandler(readShell = readBuiltPage, {clientLimit=R
     rateLimit(requestRateLimitOptions({scope:'process',limit:processLimit,privateResponse:true,isVercel})),
     rateLimit(requestRateLimitOptions({scope:'client',limit:clientLimit,privateResponse:true,isVercel})));
   app.use(async (req, res) => {
-    res.set('Cache-Control', 'private, no-store');
+    res.set({'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'});
     if (req.method !== 'GET' && req.method !== 'HEAD') return res.set('Allow', 'GET, HEAD').sendStatus(405);
     return serveSiteAdminDocument(req, res, readShell);
   });

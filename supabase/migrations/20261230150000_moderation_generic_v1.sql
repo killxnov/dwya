@@ -1,4 +1,4 @@
--- DWYA moderation queue: private reports and reversible restrictions. No automatic retention
+-- DWYA generic moderation queue: private reports and reversible restrictions. No automatic retention
 -- destruction, no proof of legal compliance; capacity and operator retention are release gates.
 begin;
 create table dwya_identity.moderation_reports(
@@ -182,12 +182,32 @@ create function dwya_identity.admin_resolve_appeal(p_actor uuid,p_native_sid uui
  end $$;
 
 
-create or replace function dwya_identity.publication_eligible(p_owner uuid) returns boolean
+-- No age declaration or age-policy state on this pre-age candidate.
+-- Public moderation restriction never revokes a legitimate owner's private
+-- access, export, account deletion, correction or ability to appeal.
+create function dwya_identity.publication_allowed(p_owner uuid) returns boolean
  language sql stable security definer set search_path='' as $$
- select dwya_identity.owner_ready(p_owner) and dwya_identity.age_admission_enabled() and not dwya_identity.is_public_suspended(p_owner) and exists(
-  select 1 from dwya_identity.accounts a
-   where a.owner_id=p_owner and a.age_band='adult' and a.age_policy_version='dwya-16plus-v1' and not a.age_review_needed)
+ select coalesce(dwya_identity.owner_ready(p_owner) and not dwya_identity.is_public_suspended(p_owner),false)
 $$;
+create function public.dwya_publication_allowed(p_owner uuid) returns boolean
+ language sql security invoker set search_path='' as $$ select dwya_identity.publication_allowed(p_owner) $$;
+revoke all on function dwya_identity.publication_allowed(uuid),public.dwya_publication_allowed(uuid) from public,anon,authenticated;
+grant execute on function dwya_identity.publication_allowed(uuid),public.dwya_publication_allowed(uuid) to service_role;
+
+-- Retention must not silently reverse an active restriction after pruning its
+-- history. Account deletion keeps the existing FK SET NULL path; this guard
+-- is only for active reports with a surviving target account.
+create function dwya_identity.guard_active_moderation_report_delete() returns trigger
+ language plpgsql set search_path='' as $$
+ begin
+  if old.target_owner is not null and old.state in ('restricted','sustained') then
+   raise exception 'Active moderation restriction must be resolved before retention' using errcode='23514';
+  end if;
+  return old;
+ end $$;
+revoke all on function dwya_identity.guard_active_moderation_report_delete() from public,anon,authenticated,service_role;
+create trigger active_moderation_report_delete_guard before delete on dwya_identity.moderation_reports
+ for each row execute function dwya_identity.guard_active_moderation_report_delete();
 
 create or replace function dwya_identity.get_public_profile(p_username text) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
@@ -250,27 +270,74 @@ language sql security invoker set search_path='' as $$ select dwya_identity.admi
 revoke all on function public.dwya_admin_resolve_appeal(uuid,uuid,uuid,uuid,text,text),dwya_identity.admin_resolve_appeal(uuid,uuid,uuid,uuid,text,text) from public,anon,authenticated;
 grant execute on function public.dwya_admin_resolve_appeal(uuid,uuid,uuid,uuid,text,text),dwya_identity.admin_resolve_appeal(uuid,uuid,uuid,uuid,text,text) to service_role;
 
-create function dwya_identity.admin_age_reviews(p_actor uuid,p_native_sid uuid,p_factor_id uuid,p_limit integer,p_cursor uuid) returns jsonb
- language plpgsql stable security definer set search_path='' as $$
- declare answer jsonb; next_id uuid;
- begin
-  if not dwya_identity.moderation_admin_ok(p_actor,p_native_sid,p_factor_id) or p_limit is null or p_limit not between 1 and 50 then return null; end if;
-  with page as (
-   select a.owner_id,a.username,a.age_review_needed,a.safety_review_required,
-    exists(select 1 from public.profiles p where p.owner_id=a.owner_id) as has_published
-   from dwya_identity.accounts a where (a.age_review_needed or a.safety_review_required)
-    and not a.deletion_pending and (p_cursor is null or a.owner_id>p_cursor)
-   order by a.owner_id limit p_limit+1
-  ), clipped as (select * from page order by owner_id limit p_limit)
-  select coalesce(jsonb_agg(jsonb_build_object('ownerId',owner_id,'username',username,'reviewNeeded',age_review_needed,
-      'safetyReviewRequired',safety_review_required,'hasPublished',has_published) order by owner_id),'[]'::jsonb),
-    case when (select count(*) from page)>p_limit then (array_agg(owner_id order by owner_id))[p_limit] else null end
-   into answer,next_id from clipped;
-  return jsonb_build_object('reviews',answer,'nextCursor',next_id);
- end $$;
-create function public.dwya_admin_age_reviews(p_actor uuid,p_native_sid uuid,p_factor_id uuid,p_limit integer,p_cursor uuid) returns jsonb
- language sql security invoker set search_path='' as $$ select dwya_identity.admin_age_reviews(p_actor,p_native_sid,p_factor_id,p_limit,p_cursor) $$;
-revoke all on function dwya_identity.admin_age_reviews(uuid,uuid,uuid,integer,uuid),public.dwya_admin_age_reviews(uuid,uuid,uuid,integer,uuid) from public,anon,authenticated;
-grant execute on function dwya_identity.admin_age_reviews(uuid,uuid,uuid,integer,uuid),public.dwya_admin_age_reviews(uuid,uuid,uuid,integer,uuid) to service_role;
 revoke all on function dwya_identity.is_public_suspended(uuid),dwya_identity.moderation_log(uuid,uuid,text,text),dwya_identity.moderation_admin_ok(uuid,uuid,uuid) from public,anon,authenticated,service_role;
+
+
+-- The authoritative write and promotion checks use the existing account lock.
+create or replace function dwya_identity.publish_profile(p_owner uuid,p_revision uuid) returns timestamptz
+language plpgsql security definer set search_path='' as $$
+declare current_revision uuid; d jsonb; payload jsonb; li jsonb; links jsonb:='[]'::jsonb; new_name text; stamp timestamptz:=now();
+begin
+ if not dwya_identity.lock_ready(p_owner) or not dwya_identity.publication_allowed(p_owner) then return null; end if;
+ select draft,draft_revision into d,current_revision from public.profile_drafts where owner_id=p_owner for update;
+ if not found or p_revision is distinct from current_revision then raise exception 'Draft changed' using errcode='40001'; end if;
+ if not dwya_identity.validate_draft(p_owner,d,d->>'username') then
+  raise exception 'Invalid draft' using errcode='23514';
+ end if;
+ new_name:=d->>'username';
+ if not dwya_identity.valid_username(new_name) and not exists(select 1 from public.profiles
+   where owner_id=p_owner and username=new_name) and not exists(select 1 from dwya_identity.accounts
+   where owner_id=p_owner and username=new_name) then raise exception 'Invalid username' using errcode='23514'; end if;
+ perform dwya_identity.lock_name(new_name);
+ if not dwya_identity.name_available_to(new_name,p_owner) then raise exception 'Username already reserved' using errcode='23505'; end if;
+ insert into dwya_identity.name_claims(username,owner_id) values(new_name,p_owner) on conflict do nothing;
+ if not exists(select 1 from dwya_identity.name_claims where username=new_name and owner_id=p_owner) then
+  raise exception 'Username already reserved' using errcode='23505'; end if;
+ payload:=jsonb_set(d,'{avatar}',to_jsonb(dwya_identity.public_image_ref(p_owner,d->>'avatar')));
+ payload:=jsonb_set(payload,'{appearance,banner}',to_jsonb(dwya_identity.public_image_ref(p_owner,d->'appearance'->>'banner')));
+ payload:=jsonb_set(payload,'{seo,image}',to_jsonb(dwya_identity.public_image_ref(p_owner,d->'seo'->>'image')));
+ for li in select value from jsonb_array_elements(d->'links') where value->>'visible'='true' loop
+  links:=links||jsonb_build_array(jsonb_set(li,'{customIcon}',to_jsonb(dwya_identity.public_image_ref(p_owner,li->>'customIcon'))));
+ end loop;
+ payload:=jsonb_set(payload,'{links}',links);
+ insert into public.profiles(owner_id,username,published,updated_at) values(p_owner,new_name,payload,stamp)
+ on conflict(owner_id) do update set username=excluded.username,published=excluded.published,updated_at=stamp;
+ -- Free only this owner's old published claim, but never their immutable login claim.
+ delete from dwya_identity.name_claims c where c.owner_id=p_owner and c.username<>new_name
+   and not exists(select 1 from dwya_identity.accounts a where a.owner_id=p_owner and a.username=c.username);
+ -- Keep draft's private URL paths; publish projection contains only mediated public URLs.
+ update public.profile_drafts set updated_at=stamp where owner_id=p_owner;
+ return stamp;
+end $$;
+
+create or replace function dwya_identity.media_to_publish(p_owner uuid,p_revision uuid) returns jsonb
+language plpgsql stable security definer set search_path='' as $$
+declare answer jsonb; current_revision uuid;
+begin
+ if not dwya_identity.publication_allowed(p_owner) then return null; end if;
+ select draft_revision into current_revision from public.profile_drafts where owner_id=p_owner;
+ if not found or p_revision is distinct from current_revision then raise exception 'Draft changed' using errcode='40001'; end if;
+ select coalesce(jsonb_agg(distinct m.name),'[]'::jsonb) into answer
+ from public.profile_drafts d cross join lateral dwya_identity.image_refs(d.draft,true) i
+ join dwya_identity.media_ledger m on (m.name=substr(i,length('/api/profile-settings/media/')+1) or m.parent_name=substr(i,length('/api/profile-settings/media/')+1))
+ where d.owner_id=p_owner and d.draft_revision=p_revision and m.owner_id=p_owner and m.state='staged' and i like '/api/profile-settings/media/%';
+ return answer;
+end $$;
+
+create or replace function dwya_identity.promote_media(p_owner uuid,p_name text,p_revision uuid) returns boolean
+language plpgsql security definer set search_path='' as $$
+begin
+ if not dwya_identity.media_name_ok(p_owner,p_name) or not dwya_identity.lock_ready(p_owner) or not dwya_identity.publication_allowed(p_owner) then return false; end if;
+ if not exists(select 1 from public.profile_drafts where owner_id=p_owner and draft_revision=p_revision) then raise exception 'Draft changed' using errcode='40001'; end if;
+ update dwya_identity.media_ledger m set state='promoted',changed_at=now()
+ where m.owner_id=p_owner and m.name=p_name and m.state in ('staged','promoted')
+  and exists(select 1 from storage.objects o where o.bucket_id='profile-images-staging'
+    and o.name=p_name and dwya_identity.object_size(o.metadata)=m.size_bytes)
+  and exists(select 1 from storage.objects o where o.bucket_id='profile-images'
+    and o.name=p_name and dwya_identity.object_size(o.metadata)=m.size_bytes)
+  and exists(select 1 from public.profile_drafts d cross join lateral dwya_identity.image_refs(d.draft,true) i
+    where d.owner_id=p_owner and i='/api/profile-settings/media/'||coalesce(m.parent_name,m.name));
+ return found;
+end $$;
+
 commit;

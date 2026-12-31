@@ -1,7 +1,8 @@
 {
   "git": {
     "deploymentEnabled": {
-      "ci/security-validation": false
+      "ci/security-validation": false,
+      "ci/security-hotfix": false
     }
   },
   "framework": "vite",
@@ -68,6 +69,15 @@
     },
     {
       "source": "/signup",
+      "destination": "/assets/auth-shell.html"
+    },
+    {
+      "source": "/recuperar-senha",
+      "has": [{ "type": "query", "key": "exclusao", "value": "1" }],
+      "destination": "/api/not-found"
+    },
+    {
+      "source": "/ajuda/denunciar",
       "destination": "/assets/auth-shell.html"
     },
     {
@@ -258,6 +268,14 @@
       ]
     },
     {
+      "source": "/ajuda/denunciar",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        { "key": "Cache-Control", "value": "private, no-store" },
+        { "key": "Referrer-Policy", "value": "no-referrer" }
+      ]
+    },
+    {
       "source": "/privacidade",
       "headers": [
         {
@@ -314,6 +332,57 @@
         {
           "key": "Cache-Control",
           "value": "no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    },
+    {
+      "source": "/perfil",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    },
+    {
+      "source": "/profile",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    },
+    {
+      "source": "/api/:path*",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
         },
         {
           "key": "Referrer-Policy",

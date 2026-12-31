@@ -1,0 +1,5 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {signupTermsVersion} from '../src/signup-terms-options.js';
+const v='2026.12-test',legal={policyVersion:v};
+test('closed by server or missing/malformed options',()=>{for(const data of [null,{}, {registration:false,termsVersion:v},{registration:'true',termsVersion:v},{registration:true},{registration:true,termsVersion:null},{registration:true,termsVersion:''},{registration:true,termsVersion:' x'},{registration:true,termsVersion:'-x'},{registration:true,termsVersion:'a'.repeat(101)}])assert.equal(signupTermsVersion(data,legal),null)});
+test('missing approved build or version mismatch fail closed',()=>{const opts={registration:true,termsVersion:v};for(const build of [undefined,null,{}, {policyVersion:'other'},{policyVersion:10}])assert.equal(signupTermsVersion(opts,build),null)});
+test('only exact policy version and deliberate gate fixture',()=>{assert.equal(signupTermsVersion({registration:true,termsVersion:v},legal),v);assert.equal(signupTermsVersion({registration:true,termsVersion:'2026.12-TEST'},legal),null)});

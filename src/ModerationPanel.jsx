@@ -14,6 +14,16 @@ function Details({detail}){
  ['Perfil',detail.username?'@'+detail.username:null],['Relato',detail.description],['Nome informado',detail.reporterName],['E-mail informado',detail.reporterEmail],['Motivo da decisão',detail.reason],['Contestação',detail.appealReason],['Decisão da contestação',detail.appealDecisionReason]
  ].filter(([,v])=>typeof v==='string'&&v).map(([title,value])=><div key={title}><dt>{title}</dt><dd>{value}</dd></div>)}</dl>;
 }
+const referenceKinds={whole_profile:'Perfil inteiro',profile_text:'Campo de texto',profile_media:'Imagem do perfil',link:'Link específico',link_icon:'Ícone de link'};
+const referenceFields={name:'Nome',bio:'Biografia',role:'Descrição da atividade',location:'Localização',availability:'Disponibilidade',avatar:'Foto de perfil',banner:'Banner',seo_image:'Imagem de compartilhamento'};
+const referenceStates={matched:'Referência técnica localizada',unavailable:'Referência indisponível',version_unconfirmed:'Versão não confirmada',ambiguous:'Referência ambígua'};
+const declaredRoles={victim:'Vítima',representative:'Representante',public_prosecutor:'Ministério Público',police:'Autoridade policial',rights_entity:'Entidade de defesa de direitos',other:'Outra relação'};
+function AdminReportReference({detail}){
+ const reference=detail.reference,kind=reference?.kind,known=Object.hasOwn(referenceKinds,kind),field=Object.hasOwn(referenceFields,reference?.field)?referenceFields[reference.field]:null;
+ const status=known&&Object.hasOwn(referenceStates,reference?.status)?referenceStates[reference.status]:'Referência não confirmada';
+ const role=detail.kind==='formal'&&Object.hasOwn(declaredRoles,detail.reporterRoleDeclared)?declaredRoles[detail.reporterRoleDeclared]:null;
+ return <><dl><div><dt>Conteúdo referido</dt><dd>{known?referenceKinds[kind]+(field?' · '+field:''):'Não especificado'}</dd></div><div><dt>Referência técnica</dt><dd>{status}</dd></div>{role&&<div><dt>Relação declarada (não verificada)</dt><dd>{role}</dd></div>}</dl><p>A referência técnica não comprova violação, identidade ou legitimidade. A análise da solicitação continua necessária.</p></>;
+}
 export function OwnerModeration({read,mutate,disabled}){
  const [notices,setNotices]=useState(null),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
  const lock=useRef(false),alive=useRef(true);
@@ -83,7 +93,7 @@ export default function ModerationPanel({session,onFailure}){
  {rows&&rows.length===0&&<p>Nenhuma solicitação nesta página.</p>}
  {rows?.map(row=><article className="moderation-item" key={row.id}><h3>{label(categories,row.category)}</h3><p>{date(row.createdAt)}. {row.kind==='formal'?'Notificação formal':'Sinalização'}. {label(states,row.state)}.</p><button type="button" className="secondary-button editor-action" disabled={busy||session.blocked} onClick={()=>{resetDetail();setSelected(row.id);setMessage('');}}>Consultar detalhe</button></article>)}
  {selected&&!detail&&<form key={selected} onSubmit={open} className="moderation-actions"><h3>Acesso ao detalhe</h3><label>Confirme sua senha<input name="password" type="password" autoComplete="current-password" maxLength={256} required disabled={busy||session.blocked}/></label><div className="moderation-buttons"><button type="button" className="secondary-button editor-action" onClick={resetDetail} disabled={busy}>Cancelar</button><button type="submit" className="primary-button editor-action" disabled={busy||session.blocked}>Confirmar</button></div></form>}
- {detail&&<article className="moderation-item"><h3>Detalhe da solicitação</h3><p>{label(states,detail.state)}</p><Details detail={detail}/>
+ {detail&&<article className="moderation-item"><h3>Detalhe da solicitação</h3><p>{label(states,detail.state)}</p><Details detail={detail}/><AdminReportReference detail={detail}/>
  {(['open','restricted','sustained'].includes(detail.state)||detail.appealState==='pending')&&<form key={detail.id} onSubmit={e=>decide(e,detail.appealState==='pending')} className="moderation-actions">
  <label>Decisão<select name="action" defaultValue="" required disabled={busy||session.blocked}><option value="" disabled>Selecione</option>{detail.appealState==='pending'?<><option value="restore">Retirar esta restrição</option><option value="sustain">Manter restrição</option></>:detail.state==='open'?<><option value="dismiss">Encerrar sem restringir</option><option value="restrict">Restringir perfil</option></>:<option value="restore">Retirar esta restrição</option>}</select></label>
  <label>Fundamentação<textarea name="reason" required maxLength={800} rows={3} disabled={busy||session.blocked}/></label>

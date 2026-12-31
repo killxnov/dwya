@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { existingUsernameSchema } from './schema.js';
+import { parseModerationIntake,classifyReference,reportVersionSchema } from './moderation-intake-contract.js';
 import { verifyDeletionPassword } from './account-deletion.js';
 import { SecurityError } from './security-controls.js';
 
@@ -12,18 +12,14 @@ const shortText = (max,min=0) => z.string().trim().min(min).max(max).refine(
  value => !/[\u0000-\u0008\u000b-\u001f\u007f]/u.test(value)
 );
 const reason = shortText(800,1);
-const reportBase = {username:existingUsernameSchema,category,description:shortText(800).optional()};
-const reportInput = z.discriminatedUnion('kind',[
- z.strictObject({...reportBase,kind:z.literal('signal')}),
- z.strictObject({...reportBase,kind:z.literal('formal'),reporterName:shortText(120,1),reporterEmail:z.string().trim().toLowerCase().max(254).pipe(z.email())})
-]);
 const password = z.string().min(1).max(256);
 const listInput = z.strictObject({limit:z.string().regex(/^(?:[1-9]|[1-4][0-9]|50)$/).transform(Number).optional(),cursor:id.optional()});
 const date = z.string().max(64);
 const nullableText = (max) => z.string().max(max).nullable().optional();
 const rowMeta={id,createdAt:date,kind,category,state,appealState,decisionAt:date.nullable().optional()};
 const listOutput=z.object({reports:z.array(z.object(rowMeta)).max(50),nextCursor:id.nullable()});
-const detailOutput=z.object({...rowMeta,username:z.string().max(40),description:nullableText(800),reporterName:nullableText(120),reporterEmail:nullableText(254),reason:nullableText(800),appealReason:nullableText(800),appealDecisionReason:nullableText(800)});
+const detailReference=z.strictObject({kind:z.enum(["whole_profile","profile_text","profile_media","link","link_icon"]),field:z.enum(["name","bio","role","location","availability","avatar","banner","seo_image"]).nullable(),linkId:id.nullable(),observedVersion:reportVersionSchema.nullable(),status:z.enum(["matched","unavailable","version_unconfirmed","ambiguous"])});
+const detailOutput=z.object({reference:detailReference.optional(),reporterRoleDeclared:z.enum(["victim","representative","public_prosecutor","police","rights_entity","other"]).nullable().optional(),...rowMeta,username:z.string().max(40),description:nullableText(800),reporterName:nullableText(120),reporterEmail:nullableText(254),reason:nullableText(800),appealReason:nullableText(800),appealDecisionReason:nullableText(800)});
 const noticeOutput=z.object({notices:z.array(z.object({id,state,appealState,decisionAt:date.nullable().optional(),reason:nullableText(800),appealReason:nullableText(800),appealDecisionReason:nullableText(800)})).max(50)});
 const invalid=res=>res.status(400).json({error:'Dados invalidos.'});
 const conflict=res=>res.status(409).json({error:'Solicitacao indisponivel ou estado alterado. Atualize a pagina.'});
@@ -36,7 +32,7 @@ function output(res,schema,value){
 
 // Only mount on the authenticated cloud BFF. Public submission intentionally gives no
 // report ID, target existence, reporter details, or notification status to callers.
-export function mountModerationRoutes(app,{origin,json,auth,csrf,requireSiteAdmin,requireAdminMfa,requireAdminProfileMfa,quota,rpc,client,nativeSessionId,serviceError}){
+export function mountModerationRoutes(app,{origin,json,auth,csrf,requireSiteAdmin,requireAdminMfa,requireAdminProfileMfa,quota,rpc,client,nativeSessionId,serviceError,loadPublicProfile}){
  function adminArgs(req){
   const owner=id.safeParse(req.user?.id), native=id.safeParse(nativeSessionId(req.dwyaSession?.access,req.user?.id)), factor=id.safeParse(req.dwyaSession?.factor);
   if(!owner.success||!native.success||!factor.success)throw new SecurityError(403,'Confirme a autenticacao de dois fatores.','MFA_REQUIRED');
@@ -51,7 +47,7 @@ export function mountModerationRoutes(app,{origin,json,auth,csrf,requireSiteAdmi
   return false;
  }
  app.post('/api/reports',origin,json,async(req,res)=>{
-  const parsed=reportInput.safeParse(req.body);
+  const parsed=parseModerationIntake(req.body);
   if(!parsed.success)return invalid(res);
   const value=parsed.data,target=value.username.toLowerCase();
   // Separate budgets reserve capacity for formal notices. Bound attempts against
@@ -62,11 +58,18 @@ export function mountModerationRoutes(app,{origin,json,auth,csrf,requireSiteAdmi
   await quota(req,'moderation-target-'+value.kind,target,{ip:null,identity:value.kind==='formal'?10:5,window:300,global:null});
   let result;
   try{
-   result=await rpc('dwya_report_profile',{
+   const args={
     p_username:target,p_kind:value.kind,p_category:value.category,
     p_description:value.description||'',p_reporter_name:value.kind==='formal'?value.reporterName:null,
     p_reporter_email:value.kind==='formal'?value.reporterEmail:null
-   });
+   };
+   if(value.reference||value.observedVersion||value.reporterRole){
+    const ref=value.reference??{kind:'whole_profile'};
+    // Match only the exact sanitized public snapshot; SQL rechecks revision and membership under lock.
+    const row=value.observedVersion&&loadPublicProfile?await loadPublicProfile(target):null;
+    const projectionMatch=Boolean(row?.published&&classifyReference(value,{...row.published,reportVersion:row.reportVersion})==='matched');
+    result=await rpc('dwya_report_profile_referenced',{...args,p_observed_version:value.observedVersion??null,p_reference_kind:ref.kind,p_reference_field:ref.field??null,p_reference_link_id:ref.linkId??null,p_projection_match:projectionMatch,p_reporter_role:value.reporterRole??null});
+   }else result=await rpc('dwya_report_profile',args);
   }catch{
    // Capacity or unavailable provider: never return a false success or reveal
    // the failed constraint, profile existence, or private report information.

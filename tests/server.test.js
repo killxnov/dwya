@@ -71,12 +71,15 @@ test('profile settings and site administration use separate routes in local mode
   assert.equal(response.status,302);
   assert.equal(response.headers.get('location'),location);
  }
- for(const address of ['/admin','/admin/preview','/gerenciar-site','/nao-existe','/nao/existe']){
+ for(const address of ['/admin','/admin/preview','/gerenciar-site','/nao-existe','/nao/existe','/recuperar-senha?exclusao=1','/ajuda/nao-existe']){
   const denied=await request(address,{redirect:'manual'});
   assert.equal(denied.status,404,address);
   assert.equal(denied.headers.get('location'),null);
   assert.match(denied.headers.get('cache-control'),/no-store/);
   assert.match(await denied.text(),/data-dwya-page="not-found"/);
+ }
+ for(const address of ['/ajuda/denunciar','/ajuda/denunciar?perfil=fixture','/recuperar-senha','/recuperar-senha?token=synthetic','/recuperar-senha?exclusao=0']){
+  const result=await request(address);assert.equal(result.status,200,address);assert.match(result.headers.get('x-robots-tag'),/noindex/);assert.match(result.headers.get('cache-control'),/no-store/);assert.equal(result.headers.get('referrer-policy'),'no-referrer');assert.doesNotMatch(await result.text(),/data-dwya-ssr-profile|data-dwya-page="not-found"/);
  }
  const oldRoute=await request('/admin?kind=admin&username='+initialProfile.username,{headers:headers(),redirect:'manual'});
  assert.equal(oldRoute.status,404);

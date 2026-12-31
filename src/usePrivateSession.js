@@ -8,7 +8,7 @@ export function announceSessionChange(){
  try{localStorage.setItem(signalName,String(Date.now()));localStorage.removeItem(signalName);}catch{}
 }
 export function usePrivateSession({enabled=true,onInvalid,loginPath='/login'}={}){
- const [blocked,setBlocked]=useState(enabled),[ready,setReady]=useState(!enabled),[error,setError]=useState('');
+ const [blocked,setBlocked]=useState(enabled),[ready,setReady]=useState(!enabled),[error,setError]=useState(''),[deletionPending,setDeletionPending]=useState(false);
  const invalidRef=useRef(onInvalid),retryRef=useRef(()=>{}),invalidateRef=useRef(()=>{}),identityRef=useRef(null);
  invalidRef.current=onInvalid;
  useEffect(()=>{
@@ -19,7 +19,7 @@ export function usePrivateSession({enabled=true,onInvalid,loginPath='/login'}={}
   const reveal=()=>{delete html.dataset.privateObscured;setReady(true);setBlocked(false);setError('');};
   const invalidate=()=>{
    if(stopped)return;
-   stopped=true;generation++;controller?.abort();identityRef.current=null;setReady(false);obscure();invalidRef.current?.();location.replace(loginPath);
+   stopped=true;generation++;controller?.abort();identityRef.current=null;setReady(false);setDeletionPending(false);obscure();invalidRef.current?.();location.replace(loginPath);
   };
   const verify=async(force=false)=>{
    if(!alive||stopped||document.hidden||(!force&&(checking||Date.now()-last<30000)))return;
@@ -29,7 +29,7 @@ export function usePrivateSession({enabled=true,onInvalid,loginPath='/login'}={}
     if(!alive||stopped||request!==generation)return;
     if(typeof data.csrf!=='string'||!data.csrf)throw new Error('Não foi possível verificar a sessão.');
     if(identityRef.current!==null&&identityRef.current!==data.csrf){invalidate();return;}
-    identityRef.current=data.csrf;
+    identityRef.current=data.csrf;setDeletionPending(data.deletionPending===true);
     if(alive&&!stopped&&!document.hidden)reveal();
    }catch(e){
     if(!alive||stopped||request!==generation)return;
@@ -58,6 +58,6 @@ export function usePrivateSession({enabled=true,onInvalid,loginPath='/login'}={}
   try{return await operation(url,{...options,expectedCsrf});}
   catch(e){if(e.code==='SESSION_CHANGED'||e.sessionExpired)invalidateRef.current();else if(e.status===401||e.status===403)retryRef.current();throw e;}
  }
- return {blocked,ready,error,retry:()=>retryRef.current(),read:(url,options)=>bound(readBoundSession,url,options),mutate:(url,options)=>bound(adminMutation,url,options),
+ return {blocked,ready,error,deletionPending,retry:()=>retryRef.current(),read:(url,options)=>bound(readBoundSession,url,options),mutate:(url,options)=>bound(adminMutation,url,options),
   acceptNewSession:async csrf=>{if(typeof csrf!=='string'||!csrf){invalidateRef.current();return false;}identityRef.current=csrf;await retryRef.current();return identityRef.current===csrf;}};
 }

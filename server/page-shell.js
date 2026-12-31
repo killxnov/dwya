@@ -95,7 +95,7 @@ function publicProfileFallback(profile, username, name, mediaVariants) {
     + '<p class="profile-role">' + escapeHtml(profile.role) + '</p><p class="bio" itemprop="description">' + escapeHtml(profile.bio) + '</p><div class="profile-details">'
     + (profile.location ? '<span>' + escapeHtml(profile.location) + '</span>' : '') + (profile.location && profile.available ? '<i></i>' : '') + (profile.available ? '<span><b class="status-dot"></b>' + escapeHtml(profile.availability) + '</span>' : '')
     + '</div></section><section class="connections" aria-label="Redes sociais e links"><div class="links-grid profile-link-grid">' + links + '</div>'
-    + (links ? '' : '<p class="empty-links">Novas conexões em breve.</p>') + '</section><small class="profile-external-note">Links de terceiros são fornecidos pelo proprietário do perfil.</small><nav class="profile-legal-links" aria-label="Documentos legais"><a href="/privacidade">Privacidade</a><a href="/termos">Termos</a></nav></main></div>';
+    + (links ? '' : '<p class="empty-links">Novas conexões em breve.</p>') + '</section><nav class="profile-legal-links" aria-label="Ajuda e segurança"><a href="/ajuda/denunciar?perfil=' + escapeHtml(encodeURIComponent(username)) + '">Denunciar perfil</a></nav></main></div>';
 }
 
 export function profileDocument(html, profile, username, origin, mediaVariants) {

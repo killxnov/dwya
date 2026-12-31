@@ -1,10 +1,13 @@
 import { useEffect, useRef } from 'react';
+import {useMotionPreference} from './motion-preference.js';
 import { createGlowRenderer } from './home-glow-scene.js';
 import './home-glow.css';
 
 export default function HomeGlow() {
   const hostRef = useRef(null);
+  const {reduced}=useMotionPreference();
   useEffect(() => {
+    if(reduced)return;
     const host = hostRef.current;
     const canvas = document.createElement('canvas');
     host.appendChild(canvas);
@@ -72,6 +75,6 @@ export default function HomeGlow() {
       renderer?.dispose();
       canvas.remove();
     };
-  }, []);
+  }, [reduced]);
   return <div className="home-glow" aria-hidden="true" ref={hostRef}/>;
 }

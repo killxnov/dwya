@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CircleAlert, Loader2, Save } from 'lucide-react';
 import './editor-actions.css';
 
-export default function EditorActions({ visible, saving, uploading=false, error, onSave, publicationAllowed=false }) {
+export default function EditorActions({ visible, saving, uploading=false, editingMedia=false, error, onSave, publicationAllowed=false }) {
  const [keyboardOpen,setKeyboardOpen]=useState(false);
  const barRef=useRef(null);
  useEffect(()=>{
@@ -33,7 +33,7 @@ export default function EditorActions({ visible, saving, uploading=false, error,
    document.removeEventListener('focusout',focus);
   };
  },[]);
- const message=uploading?'Enviando imagem.':saving?'Salvando…':'Alterações não salvas';
+ const message=uploading?'Enviando imagem.':editingMedia?'Ajustando imagem.':saving?'Salvando…':'Alterações não salvas';
  return <div className="editor-actions-viewport" data-visible={visible||undefined} data-keyboard-open={keyboardOpen||undefined} inert={!visible||keyboardOpen}>
   <section ref={barRef} className="editor-actions-bar" aria-label="Ações do perfil">
    {error&&<p className="editor-actions-error" role="alert"><CircleAlert size={16} aria-hidden="true"/>{error}</p>}
@@ -41,7 +41,7 @@ export default function EditorActions({ visible, saving, uploading=false, error,
    <div className="editor-actions-row">
     <span className="editor-actions-status" role="status" aria-atomic="true">{visible?message:''}</span>
     <div className="editor-actions-buttons" aria-busy={saving}>
-     <button type="button" className="primary-button editor-action" data-publish-trigger onClick={onSave} disabled={saving||uploading} aria-describedby={saving?undefined:'editor-save-warning'}>
+     <button type="button" className="primary-button editor-action" data-publish-trigger onClick={onSave} disabled={saving||uploading||editingMedia} aria-describedby={saving?undefined:'editor-save-warning'}>
       {saving?<Loader2 size={16} className="spin" aria-hidden="true"/>:<Save size={16} aria-hidden="true"/>}{saving?'Salvando…':(publicationAllowed?'Salvar':'Salvar rascunho')}
      </button>
     </div>

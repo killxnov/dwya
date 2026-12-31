@@ -32,7 +32,7 @@ export function createPageHandler(readShell = readBuiltPage, budget = createPubl
       return res.end('Não foi possível carregar esta página. Tente novamente.');
     }
   });
-  app.use((_err,_req,res,_next)=>res.set('Cache-Control','private, no-store').status(503).type('text').send('Nao foi possivel carregar esta pagina. Tente novamente.'));
+  app.use((_err,_req,res,_next)=>res.set('Cache-Control','private, no-store').status(503).type('text').send('Não foi possível carregar esta página. Tente novamente.'));
   return app;
 }
 

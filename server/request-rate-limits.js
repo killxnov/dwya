@@ -1,5 +1,6 @@
 import { rateLimit } from 'express-rate-limit';
 import { requestAddress } from './security-controls.js';
+export { requestAddress };
 
 // In-memory ingress budgets are intentionally per process, not distributed:
 // deployment workers can start fresh. They complement (never replace) the

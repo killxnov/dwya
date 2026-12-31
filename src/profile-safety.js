@@ -23,7 +23,7 @@ export function safeLinkUrl(value) {
   if(!/^https:\/\//i.test(value))return '';
   try {
     const url=new URL(value);
-    return url.protocol==='https:'&&url.hostname&&!url.username&&!url.password?url.href:'';
+    return url.protocol==='https:'&&url.hostname&&!url.username&&!url.password&&url.href.length<=2048?url.href:'';
   }catch{return '';}
 }
 export function linkDestination(value) {

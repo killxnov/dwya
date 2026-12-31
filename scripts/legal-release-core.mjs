@@ -17,14 +17,15 @@ const contact=safeText.refine(value=>{
  try {const u=new URL(value);return u.protocol==='https:'&&Boolean(u.hostname)&&!u.username&&!u.password&&!u.hash&&!u.search;}
  catch{return false;}
 });
+const signupReadiness=z.strictObject({allAgesRiskReviewed:z.literal(true),ageProtectionAdequacyReviewed:z.literal(true),under16AuthorityWorkflowTested:z.literal(true),under18SupervisionTested:z.literal(true),moderationOperationsTested:z.literal(true)});
 const approvalSchema=z.strictObject({
  approved:z.literal(true),controller:safeText,contact,effectiveDate:date,reviewedAt:date,
  policyVersion:safeText,sourceSha256:z.string().regex(/^[0-9a-f]{64}$/),
  retentionReviewed:z.literal(true),processorsReviewed:z.literal(true),rightsChannelTested:z.literal(true),
- incidentRunbookApproved:z.literal(true),backupRestoreTested:z.literal(true)
+ incidentRunbookApproved:z.literal(true),backupRestoreTested:z.literal(true),signupReadiness:signupReadiness.optional()
 });
 const rejection=()=>new Error('LEGAL_RELEASE_NOT_APPROVED');
-export function validateLegalRelease(raw,source,{now=new Date()}={}){
+export function validateLegalRelease(raw,source,{now=new Date(),includeSignupBinding=false}={}){
  if(typeof raw!=='string'||Buffer.byteLength(raw,'utf8')>MAX_BYTES||(!Buffer.isBuffer(source)&&typeof source!=='string'))throw rejection();
  const bytes=Buffer.isBuffer(source)?source:Buffer.from(source,'utf8');
  const text=bytes.toString('utf8');
@@ -35,6 +36,7 @@ export function validateLegalRelease(raw,source,{now=new Date()}={}){
     createHash('sha256').update(bytes).digest('hex')!==approval.sourceSha256||
     !/const LEGAL_CONTENT_REVIEWED = true;/.test(text)||
     /Rascunho para revisão local|Pendente de confirmação|versão de rascunho/i.test(text))throw rejection();
+ if(includeSignupBinding)return approval.signupReadiness?Object.freeze({version:approval.policyVersion,sourceHash:approval.sourceSha256}):null;
  // Only fields intentionally made public by approval. Never expose the full attestation.
  return Object.freeze({controller:approval.controller,contact:approval.contact,effectiveDate:approval.effectiveDate,policyVersion:approval.policyVersion});
 }
@@ -50,7 +52,7 @@ export function legalBuildContext(env=process.env,explicitProduction=false){
  if(env[ENV_NAME]!==undefined)throw rejection(); // local reviews use only an ignored file
  return explicitProduction?'local-review':'draft';
 }
-export async function loadLegalRelease({env=process.env,explicitProduction=false,root=ROOT}={}){
+export async function loadLegalRelease({env=process.env,explicitProduction=false,root=ROOT,includeSignupBinding=false}={}){
  const context=legalBuildContext(env,explicitProduction);
  if(context==='draft')return null;
  let raw;
@@ -64,5 +66,5 @@ export async function loadLegalRelease({env=process.env,explicitProduction=false
   raw=await readFile(file,'utf8');
  }
  const source=await readFile(path.join(root,'src','Legal.jsx'));
- return validateLegalRelease(raw,source);
+ return validateLegalRelease(raw,source,{includeSignupBinding});
 }

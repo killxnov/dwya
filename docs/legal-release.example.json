@@ -10,5 +10,12 @@
   "processorsReviewed": false,
   "rightsChannelTested": false,
   "incidentRunbookApproved": false,
-  "backupRestoreTested": false
+  "backupRestoreTested": false,
+  "signupReadiness": {
+    "allAgesRiskReviewed": false,
+    "ageProtectionAdequacyReviewed": false,
+    "under16AuthorityWorkflowTested": false,
+    "under18SupervisionTested": false,
+    "moderationOperationsTested": false
+  }
 }
