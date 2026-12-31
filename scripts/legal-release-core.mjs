@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {z} from 'zod';
+import {moderationOperationsApprovalSchema} from '../server/moderation-operations-policy.js';
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const ENV_NAME='DWYA_LEGAL_RELEASE_APPROVAL';
@@ -18,11 +19,17 @@ const contact=safeText.refine(value=>{
  catch{return false;}
 });
 const signupReadiness=z.strictObject({allAgesRiskReviewed:z.literal(true),ageProtectionAdequacyReviewed:z.literal(true),under16AuthorityWorkflowTested:z.literal(true),under18SupervisionTested:z.literal(true),moderationOperationsTested:z.literal(true)});
+// Mandatory for all hosted production releases, including when public signup is closed.
+// This checks a human-approved evidence attestation, not operational performance.
+const moderationOperations=moderationOperationsApprovalSchema.extend({
+ reviewedAt:date,evidenceSha256:z.string().regex(/^[0-9a-f]{64}$/).refine(value=>value!=='0'.repeat(64))
+});
 const approvalSchema=z.strictObject({
  approved:z.literal(true),controller:safeText,contact,effectiveDate:date,reviewedAt:date,
  policyVersion:safeText,sourceSha256:z.string().regex(/^[0-9a-f]{64}$/),
  retentionReviewed:z.literal(true),processorsReviewed:z.literal(true),rightsChannelTested:z.literal(true),
- incidentRunbookApproved:z.literal(true),backupRestoreTested:z.literal(true),signupReadiness:signupReadiness.optional()
+ incidentRunbookApproved:z.literal(true),backupRestoreTested:z.literal(true),
+ moderationOperations,signupReadiness:signupReadiness.optional()
 });
 const rejection=()=>new Error('LEGAL_RELEASE_NOT_APPROVED');
 export function validateLegalRelease(raw,source,{now=new Date(),includeSignupBinding=false}={}){
@@ -32,7 +39,7 @@ export function validateLegalRelease(raw,source,{now=new Date(),includeSignupBin
  let approval;
  try{approval=approvalSchema.parse(JSON.parse(raw));}catch{throw rejection();}
  const today=now.toISOString().slice(0,10);
- if(approval.reviewedAt>today||approval.effectiveDate>today||
+ if(approval.reviewedAt>today||approval.effectiveDate>today||approval.moderationOperations.reviewedAt>today||
     createHash('sha256').update(bytes).digest('hex')!==approval.sourceSha256||
     !/const LEGAL_CONTENT_REVIEWED = true;/.test(text)||
     /Rascunho para revisão local|Pendente de confirmação|versão de rascunho/i.test(text))throw rejection();

@@ -17,5 +17,23 @@
     "under16AuthorityWorkflowTested": false,
     "under18SupervisionTested": false,
     "moderationOperationsTested": false
+  },
+  "moderationOperations": {
+    "approved": false,
+    "policyVersion": "",
+    "reviewedAt": "",
+    "evidenceSha256": "",
+    "ordinaryTriageTargetMinutes": null,
+    "appealFilingWindowDays": null,
+    "appealResponseTargetDays": null,
+    "urgentEscalationImmediate": false,
+    "coverageConfirmed": false,
+    "formalIdentityReviewTested": false,
+    "technicalReferenceTested": false,
+    "noticeDeliveryTested": false,
+    "authorityWorkflowTested": false,
+    "appealWorkflowTested": false,
+    "abusePolicyReviewed": false,
+    "retentionPolicyReviewed": false
   }
 }

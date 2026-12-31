@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {activeSignupTerms,termsInputError} from '../server/signup-terms.js';
 import {validateLegalRelease} from '../scripts/legal-release-core.mjs';
 import {createHash} from 'node:crypto';
+import {syntheticModerationOperations} from './fixtures/moderation-operations-evidence.js';
 const policy={version:'synthetic-v1',sourceHash:'a'.repeat(64)};
 test('disabled, absent, malformed, stale or unavailable legal and DB config fails closed',async()=>{
  const open={enabled:true,rpc:async()=>policy,loadLegalBinding:async()=>policy};
@@ -16,7 +17,7 @@ test('explicit current version; no checkbox or stale terms are not acceptance',(
 });
 test('legal approval of document alone is not admission readiness',()=>{
  const source='const LEGAL_CONTENT_REVIEWED = true; // synthetic';
- const approved={approved:true,controller:'Synthetic Controller',contact:'fixture@example.test',effectiveDate:'2026-01-01',reviewedAt:'2026-01-01',policyVersion:'synthetic-v1',sourceSha256:createHash('sha256').update(source).digest('hex'),retentionReviewed:true,processorsReviewed:true,rightsChannelTested:true,incidentRunbookApproved:true,backupRestoreTested:true};
+ const approved={approved:true,controller:'Synthetic Controller',contact:'fixture@example.test',effectiveDate:'2026-01-01',reviewedAt:'2026-01-01',policyVersion:'synthetic-v1',sourceSha256:createHash('sha256').update(source).digest('hex'),retentionReviewed:true,processorsReviewed:true,rightsChannelTested:true,incidentRunbookApproved:true,backupRestoreTested:true,moderationOperations:syntheticModerationOperations};
  assert.equal(validateLegalRelease(JSON.stringify(approved),source,{includeSignupBinding:true}),null);
  const readiness={allAgesRiskReviewed:true,ageProtectionAdequacyReviewed:true,under16AuthorityWorkflowTested:true,under18SupervisionTested:true,moderationOperationsTested:true};
  assert.deepEqual(validateLegalRelease(JSON.stringify({...approved,signupReadiness:readiness}),source,{includeSignupBinding:true}),{version:approved.policyVersion,sourceHash:approved.sourceSha256});

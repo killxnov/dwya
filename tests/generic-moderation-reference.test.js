@@ -160,10 +160,18 @@ test('DWYA generic moderation and publication reference: pre-age isolated synthe
   assert.ok(!JSON.stringify(page).includes('reporter@example.invalid')&&!JSON.stringify(page).includes('observedVersion'));
   assert.equal(await value('select public.dwya_admin_report_detail($1,$2,$3,$4)',[target,native,factor,formalReport]),null);
   const detail=await value('select public.dwya_admin_report_detail($1,$2,$3,$4)',[...actor,formalReport]);
-  assert.deepEqual(detail.reference,{kind:'link',field:null,linkId:link,observedVersion:version,status:'matched'});
-  assert.equal(detail.reporterRoleDeclared,'representative');
-  assert.ok(!JSON.stringify(detail).includes('https://example.invalid')&&!JSON.stringify(detail).includes('Synthetic public biography'));
-  await as();assert.equal(await value("select count(*)::int from dwya_identity.moderation_audit where report_id=$1 and event='detail'",[formalReport]),1);
+  // Exact projection verifies that no profile content or unapproved fields are returned.
+  await as();
+  const createdAt=await value('select to_jsonb(created_at) from dwya_identity.moderation_reports where id=$1',[formalReport]);
+  assert.deepEqual(detail,{
+   id:formalReport,username,kind:'formal',category:'child_safety',state:'open',
+   createdAt,decisionAt:null,appealState:'none',description:'Synthetic report',
+   reporterName:'Synthetic reporter',reporterEmail:'reporter@example.invalid',reason:null,
+   appealReason:null,appealDecisionReason:null,
+   reference:{kind:'link',field:null,linkId:link,observedVersion:version,status:'matched'},
+   reporterRoleDeclared:'representative'
+  });
+  assert.equal(await value("select count(*)::int from dwya_identity.moderation_audit where report_id=$1 and event='detail'",[formalReport]),1);
  });
  await t.test('child-safety triage before newer generic report, cursor across whole queue',async()=>{
   await as('service_role');
